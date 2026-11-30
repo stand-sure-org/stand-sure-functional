@@ -84,13 +84,11 @@ public class ResultBenchmarks
     {
         Error e => e.Code.Length,
         int value => value,
-        null => 0,
     };
 
     private static int Describe(Result<string> result) => result switch
     {
         Error e => e.Code.Length,
         string value => value.Length,
-        null => 0,
     };
 }

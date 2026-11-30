@@ -116,7 +116,7 @@ IEnumerable<int> totals = steps.Scan(0, (sum, x) => sum + x); // [1, 2, 3] -> 1,
 - For side effects, `Match` also takes two `void` lambdas (`onFailure: e => failed.Add(e), onSuccess: v => saved.Add(v)`) and returns `Unit`. After a `Result<Unit>` step, `.Bind(() => next())` needs no parameter.
 - `result.Map(async x => ...)` gives `Result<Task<U>>`: use `MapAsync` on a `Task<Result<T>>`. If the lambda returns a `Result`, use `BindAsync` (`MapAsync` would nest `Result<Result<U>>`).
 - `switch` needs type patterns, `Error e => ..., T x => ...`, and is exhaustive without `_`. A `Result<Error>` always matches `Error e` in a `switch`: use `IsSuccess` or `Deconstruct`.
-- A `switch` on an `Option<T>` of a reference type needs a `null =>` arm under nullable warnings (CS8655), because its value case is `T?`; the arm is never taken. `Result<T>` needs none. `Match` needs none either.
+- A `switch` on an `Option<T>` of a reference type needs a `null =>` arm under nullable warnings (CS8655), because its value case is `T?`; the arm is never taken. `Result<T>` needs none unless `T` itself is nullable (`Result<string?>`). `Match` needs none either.
 - `default(Result<T>)` is a failure holding `Error.Uninitialized`. `default(Option<T>)` is None.
 - `Error` is not an exception: `e is IOException x` and `e switch { IOException x => ... }` do not compile, and `e is IOException` is always false. The exception `Try` caught is `e.Exception`: `e.Exception is IOException x ? ... : e`.
 - `Try.Run` / `Try.RunAsync` never catch `OperationCanceledException`: cancellation still throws.

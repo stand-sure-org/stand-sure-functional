@@ -229,6 +229,32 @@ public sealed class ResultUnionTests
         Compile(missingCase).Select(d => d.Id).Should().Contain("CS8509");
     }
 
+    [Fact]
+    public void NullArm_IsNeededOnlyWhereTheValueCaseIsNullable()
+    {
+        // Pins the README and llm-api-summary wording: Option<T>'s value case is T?, Result<T>'s is T.
+        const string resultOfString = """
+                                      using StandSure.Functional;
+                                      public static class Probe
+                                      {
+                                          public static int Describe(Result<string> r) => r switch { Error e => 0, string s => s.Length };
+                                      }
+                                      """;
+
+        const string optionOfString = """
+                                      using StandSure.Functional;
+                                      public static class Probe
+                                      {
+                                          public static int Describe(Option<string> o) => o switch { None => 0, string s => s.Length };
+                                      }
+                                      """;
+
+        Compile(resultOfString)
+            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8655")
+            .Should().BeEmpty();
+        Compile(optionOfString).Select(d => d.Id).Should().Contain("CS8655");
+    }
+
     private static IReadOnlyList<Diagnostic> Compile(string source)
     {
         var tpa = (string)(AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty);
