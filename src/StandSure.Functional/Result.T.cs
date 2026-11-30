@@ -65,9 +65,12 @@ public readonly partial struct Result<T> : IUnion
     }
 
     /// <summary>Initializes a new instance of the <see cref="Result{T}"/> struct as a failure.</summary>
-    /// <param name="error">The error. A <see langword="null"/> error is replaced with <see cref="Error.Uninitialized"/>.</param>
+    /// <param name="error">
+    /// The error. The parameter is non-nullable so a <c>switch</c> on a <see cref="Result{T}"/> needs no <c>null</c> arm;
+    /// a <see langword="null"/> passed anyway is replaced with <see cref="Error.Uninitialized"/>.
+    /// </param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Result(Error? error)
+    public Result(Error error)
     {
         this.resultValue = default!;
         this.resultError = error ?? Error.Uninitialized;

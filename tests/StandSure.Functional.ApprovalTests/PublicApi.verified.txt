@@ -162,7 +162,7 @@ namespace StandSure.Functional
     [System.Text.Json.Serialization.JsonConverter(typeof(StandSure.Functional.Json.ResultJsonConverterFactory))]
     public readonly struct Result<T> : System.IEquatable<StandSure.Functional.Result<T>>, System.Runtime.CompilerServices.IUnion
     {
-        public Result(StandSure.Functional.Error? error) { }
+        public Result(StandSure.Functional.Error error) { }
         public Result(T value) { }
         public bool HasValue { get; }
         public bool IsFailure { get; }

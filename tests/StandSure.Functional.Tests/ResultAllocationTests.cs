@@ -43,7 +43,6 @@ public sealed class ResultAllocationTests
             {
                 Error e => e.Code.Length,
                 int value => value,
-                null => 0,
             };
         }
 
