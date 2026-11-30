@@ -1,6 +1,6 @@
 # StandSure.Functional
 
-BCL-only C# library (MIT, .NET 11 / C# 15): `Result<T>`, `Option<T>`, `Error`, `Unit`, `Try`.
+BCL-only C# library (MIT, .NET 10 and .NET 11 / C# 15): `Result<T>`, `Option<T>`, `Error`, `Unit`, `Try`.
 Design docs and plan live in `.specify/features/functional-core/` (start with `DECISION.md`, `DESIGN.md`).
 
 ## Commands
@@ -29,7 +29,7 @@ Build config: `Directory.Build.props` (all projects), `src/Directory.Build.props
 
 ## Global Constraints
 
-- `TargetFramework` `net11.0` only; default LangVersion (C# 15); SDK pinned via `global.json` to `11.0.100`, `rollForward: latestFeature`.
+- The library and `tests/StandSure.Functional.Tests` target `net10.0;net11.0` (`FunctionalTargetFrameworks`; .NET 10 is LTS); everything else is `net11.0` only, the approval snapshot included. `LangVersion` 15 everywhere (not the default on net10.0, and unsupported there by Microsoft). On net10.0 the library compiles internal `[Union]`/`IUnion` polyfills from `src/StandSure.Functional/Polyfills/` under `#if !NET11_0_OR_GREATER`; consumers need no copy. SDK pinned via `global.json` to `11.0.100`, `rollForward: latestFeature`.
 - Core package `StandSure.Functional`: zero NuGet runtime dependencies (analyzers are `PrivateAssets=all`).
 - Root namespace and package id come from one MSBuild property, `FunctionalRootName` = `StandSure.Functional`, in `Directory.Build.props`.
 - `Nullable` enabled, `TreatWarningsAsErrors` true in all configurations. `GenerateDocumentationFile` and PublicApiAnalyzers apply to `src/**` only.

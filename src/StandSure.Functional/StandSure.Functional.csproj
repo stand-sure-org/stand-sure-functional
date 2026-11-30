@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>$(FunctionalTargetFrameworks)</TargetFrameworks>
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>$(FunctionalRootName)</RootNamespace>
     <AssemblyName>$(FunctionalRootName)</AssemblyName>
@@ -28,6 +30,11 @@
   <PropertyGroup Condition=" '$(CI)' == 'true' ">
     <DisableDefaultDocumentation>true</DisableDefaultDocumentation>
   </PropertyGroup>
+
+  <!-- The public API is the same on both targets, so generate the docs once rather than twice into the same folder. -->
+  <PropertyGroup Condition=" '$(TargetFramework)' != 'net11.0' ">
+    <DisableDefaultDocumentation>true</DisableDefaultDocumentation>
+  </PropertyGroup>
   
   <ItemGroup>
     <!-- Global using for consumers; tests/StandSure.Functional.PackageTests checks it against the packed .nupkg. -->
@@ -46,14 +53,15 @@
     Agent skill: skills/stand-sure-functional/SKILL.md inside the package, the path agent tooling (dotnet-inspect and
     others) discovers. Generated at pack time from skills/SKILL.frontmatter.md plus docs/llm-api-summary.md, so the
     summary stays the single source (the harness uses it verbatim as the with-library prompt, without frontmatter).
-    Hooked in through NuGet's supported TargetsForTfmSpecificContentInPackage (single TFM, so it runs once).
+    Hooked in through NuGet's supported TargetsForTfmSpecificContentInPackage, which runs once per target framework, so the
+    target is limited to net11.0 to put the file in the package once.
     Escape keeps the summary's semicolons from being split into separate lines by WriteLinesToFile.
   -->
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);GenerateAgentSkill</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
-  <Target Name="GenerateAgentSkill">
+  <Target Name="GenerateAgentSkill" Condition=" '$(TargetFramework)' == 'net11.0' ">
     <PropertyGroup>
       <AgentSkillFile>$(IntermediateOutputPath)skills/stand-sure-functional/SKILL.md</AgentSkillFile>
       <AgentSkillText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/skills/SKILL.frontmatter.md').TrimEnd())

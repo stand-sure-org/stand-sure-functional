@@ -1,6 +1,6 @@
 # StandSure.Functional
 
-`Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 / .NET 11. No runtime dependencies beyond the BCL.
+`Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 on .NET 10 and .NET 11. No runtime dependencies beyond the BCL. On .NET 10, union `switch` syntax needs the .NET 11 SDK and `<LangVersion>15</LangVersion>`; the methods work without them.
 
 ## Why
 

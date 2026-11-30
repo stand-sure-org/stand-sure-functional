@@ -48,9 +48,10 @@ public sealed record Error
 
     // The wire-format constructor: no exception parameter, so the source generator never needs Exception metadata,
     // and it bypasses Create, so deserializing records no failure telemetry. The deserializer hands over a mutable
-    // Dictionary and List, so both are copied into the same read-only shapes the factories produce.
+    // Dictionary and List, so both are copied into the same read-only shapes the factories produce. Internal, not private:
+    // the .NET 10 source generator can only call a constructor its generated code can see (SYSLIB1222 otherwise).
     [JsonConstructor]
-    private Error(
+    internal Error(
         ErrorKind kind,
         string code,
         string message,

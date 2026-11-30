@@ -2,6 +2,12 @@
   <PropertyGroup>
     <FunctionalRootName>StandSure.Functional</FunctionalRootName>
     <TargetFramework>net11.0</TargetFramework>
+    <!-- The library and the tests that exercise it build for both: .NET 10 is LTS. Those projects clear TargetFramework and set
+         TargetFrameworks to this; everything else (harness, benchmarks, samples) stays on net11.0. -->
+    <FunctionalTargetFrameworks>net10.0;net11.0</FunctionalTargetFrameworks>
+    <!-- C# 15 everywhere, including the net10.0 builds, where it is not the default and Microsoft does not support it. The
+         union types need it; on net10.0 the library carries internal [Union]/IUnion polyfills (src/.../Polyfills). -->
+    <LangVersion>15</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

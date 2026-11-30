@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- net11.0 only: the approved snapshot is the net11.0 public API. On net10.0 the same types carry the library's internal
+       [Union]/IUnion polyfills, which a public API listing leaves out, so the two targets would need two snapshots. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>$(FunctionalRootName).ApprovalTests</RootNamespace>
