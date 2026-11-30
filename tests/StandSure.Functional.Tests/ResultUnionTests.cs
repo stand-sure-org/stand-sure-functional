@@ -18,7 +18,6 @@ public sealed class ResultUnionTests
     {
         Error e => e.Code,
         int i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        null => string.Empty,
     };
 
     [Fact]
@@ -119,7 +118,6 @@ public sealed class ResultUnionTests
         {
             Error e => "error:" + e.Code,
             object o => "object:" + o.GetType().Name,
-            null => string.Empty,
         };
 
         arm.Should().Be("object:Error");
@@ -224,7 +222,10 @@ public sealed class ResultUnionTests
                                    """;
 
         // Positive control: proves references and language version resolve, so the CS8509 below is real.
-        Compile(exhaustive).Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        // CS8655 (a missing null arm) is a warning, so it is checked by id: Result<int> needs no null arm.
+        Compile(exhaustive)
+            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8655")
+            .Should().BeEmpty();
         Compile(missingCase).Select(d => d.Id).Should().Contain("CS8509");
     }
 

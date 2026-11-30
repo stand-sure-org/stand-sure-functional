@@ -6,8 +6,8 @@
     <RootNamespace>$(FunctionalRootName)</RootNamespace>
     <AssemblyName>$(FunctionalRootName)</AssemblyName>
     <PackageId>$(FunctionalRootName)</PackageId>
-    <!-- Pre-1.0: the hidden Ok/Fail aliases and other names may still change before a stable release. -->
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <!-- 1.0: the public API is frozen in PublicAPI.Shipped.txt; a removal or signature change needs 2.0. -->
+    <VersionPrefix>1.0.0</VersionPrefix>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Authors>C. J. Anderson</Authors>
     <Company>Stand Sure, LLC</Company>

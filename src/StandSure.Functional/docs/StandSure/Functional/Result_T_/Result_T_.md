@@ -15,7 +15,7 @@
 Initializes a new instance of the [Result&lt;T&gt;](index.md 'StandSure\.Functional\.Result\<T\>') struct as a failure\.
 
 ```csharp
-public Result(StandSure.Functional.Error? error);
+public Result(StandSure.Functional.Error error);
 ```
 #### Parameters
 
@@ -23,7 +23,8 @@ public Result(StandSure.Functional.Error? error);
 
 `error` [Error](../Error/index.md 'StandSure\.Functional\.Error')
 
-The error\. A [null](https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/null 'https://docs\.microsoft\.com/en\-us/dotnet/csharp/language\-reference/keywords/null') error is replaced with [Uninitialized](../Error/Uninitialized.md 'StandSure\.Functional\.Error\.Uninitialized')\.
+The error\. The parameter is non\-nullable so a `switch` on a [Result&lt;T&gt;](index.md 'StandSure\.Functional\.Result\<T\>') needs no `null` arm;
+a [null](https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/null 'https://docs\.microsoft\.com/en\-us/dotnet/csharp/language\-reference/keywords/null') passed anyway is replaced with [Uninitialized](../Error/Uninitialized.md 'StandSure\.Functional\.Error\.Uninitialized')\.
 
 <a name='StandSure.Functional.Result_T_.Result(T)'></a>
 

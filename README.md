@@ -8,6 +8,9 @@ Expected failures (not found, invalid input, a dependency that is down) are ordi
 This library makes them values you return, chain and match, so the compiler shows you every place a failure can go.
 
 - `Result<T>` and `Option<T>` are non-boxing C# 15 unions (`readonly struct`), so `switch` on them is exhaustive without a discard.
+  An `Option<T>` of a reference type also needs a `null =>` arm under nullable warnings (CS8655), because its value case is `T?`.
+  The arm is never taken, since a null value is None. `Match` needs no such arm.
+- On .NET 10 the library carries its own internal `[Union]` and `IUnion`, so `x is IUnion` and an `IUnion` constraint work only on .NET 11.
 - Failure comes first in every two-branch call: `Match(onFailure, onSuccess)`, `Match(onNone, onSome)`.
 - No library method throws for an expected failure: bad arguments and null delegates become failures. There is no throwing
   `.Value` accessor, and `default(Result<T>)` is a failure, not a crash. Two documented exceptions: JSON (de)serialization of
