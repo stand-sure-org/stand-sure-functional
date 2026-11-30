@@ -186,6 +186,30 @@ public sealed class JsonTests
         e!.Exception.Should().BeNull();
     }
 
+    // Error deserializes through the library's source-generated FunctionalJsonContext and its [JsonConstructor]. This
+    // project runs on net10.0 and net11.0, so the test covers each target's source generator.
+    [Fact]
+    public void Error_RoundTripsThroughTheSourceGeneratedConstructor()
+    {
+        var error = Error.Validation("v.all", "bad", [Error.Validation("c.1", "child one")])
+            .Wrap("outer", "wrapped");
+        var withMetadata = Error.NotFound("db.row", "no row", new Dictionary<string, string> { ["id"] = "7" });
+
+        De<Result<int>>(Ser(Result.Failure<int>(error))).TryGetValue(out Error? back).Should().BeTrue();
+        De<Result<int>>(Ser(Result.Failure<int>(withMetadata))).TryGetValue(out Error? backWithMetadata).Should().BeTrue();
+
+        var outer = back!;
+        var inner = outer.Inner!;
+        outer.Code.Should().Be("outer");
+        outer.Message.Should().Be("wrapped");
+        inner.Code.Should().Be("v.all");
+        inner.Errors.Should().ContainSingle().Which.Code.Should().Be("c.1");
+
+        var found = backWithMetadata!;
+        found.Kind.Should().Be(ErrorKind.NotFound);
+        found.Metadata.Should().ContainKey("id").WhoseValue.Should().Be("7");
+    }
+
     [Fact]
     public void ErrorKind_SerializedAsString()
     {

@@ -20,7 +20,8 @@ namespace StandSure.Functional.PackageTests;
 [Category(nameof(PackageContentTests))]
 public sealed class PackageContentTests
 {
-    private const string LibraryEntry = "lib/net11.0/StandSure.Functional.dll";
+    // The library targets the LTS .NET 10 as well as .NET 11.
+    private static readonly string[] LibraryEntries = [LibraryEntry("net10.0"), LibraryEntry("net11.0")];
     private const string SkillEntry = "skills/stand-sure-functional/SKILL.md";
 
     // Portable PDB custom debug information kind for an embedded source document.
@@ -31,14 +32,16 @@ public sealed class PackageContentTests
     {
         using var package = ZipFile.OpenRead(ConsumerProject.LatestPackage().FullName);
 
-        package.Entries.Select(e => e.FullName).Should().Contain(LibraryEntry)
+        package.Entries.Select(e => e.FullName).Should().Contain(LibraryEntries)
             .And.NotContain(name => name.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void PackagedDll_EmbedsItsPortablePdb()
+    [Theory]
+    [InlineData("net10.0")]
+    [InlineData("net11.0")]
+    public void PackagedDll_EmbedsItsPortablePdb(string targetFramework)
     {
-        using var pe = OpenPackagedLibrary();
+        using var pe = OpenPackagedLibrary(targetFramework);
 
         pe.ReadDebugDirectory().Should().Contain(e => e.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
     }
@@ -102,11 +105,13 @@ public sealed class PackageContentTests
         skill[(end + "\n---\n".Length)..].Trim('\n').Should().Be(summary.Trim('\n'), "the skill body is the API summary, unchanged");
     }
 
-    private static PEReader OpenPackagedLibrary()
+    private static string LibraryEntry(string targetFramework) => $"lib/{targetFramework}/StandSure.Functional.dll";
+
+    private static PEReader OpenPackagedLibrary(string targetFramework = "net11.0")
     {
         using var package = ZipFile.OpenRead(ConsumerProject.LatestPackage().FullName);
-        var entry = package.GetEntry(LibraryEntry);
-        entry.Should().NotBeNull($"the package should contain {LibraryEntry}");
+        var entry = package.GetEntry(LibraryEntry(targetFramework));
+        entry.Should().NotBeNull($"the package should contain {LibraryEntry(targetFramework)}");
 
         // PEReader needs a seekable stream; zip entry streams are not.
         var bytes = new MemoryStream();
