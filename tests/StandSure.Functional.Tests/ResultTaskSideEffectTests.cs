@@ -242,6 +242,21 @@ public sealed class ResultTaskSideEffectTests
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("tap");
     }
 
+    // A lambda that throws before returning a task must still fault the returned task, not throw at the call.
+    [Fact]
+    public void ThrowBeforeReturning_FaultsTheReturnedTask_NotTheCall_AllTapForms()
+    {
+        var tap = Ok(1).TapAsync((Func<int, Task?>)(_ => throw new InvalidOperationException("tap")));
+        var tapError = Failed().TapErrorAsync((Func<Error, Task?>)(_ => throw new InvalidOperationException("rollback")));
+        var tapSync = Ok(1).TapAsync((Action<int>)(_ => throw new InvalidOperationException("tap")));
+        var tapErrorSync = Failed().TapErrorAsync((Action<Error>)(_ => throw new InvalidOperationException("rollback")));
+
+        foreach (var task in new[] { tap, tapError, tapSync, tapErrorSync })
+        {
+            task.IsFaulted.Should().BeTrue();
+            task.Exception!.InnerException.Should().BeOfType<InvalidOperationException>();
+        }
+    }
 
     // The rollback path itself: a throwing TapErrorAsync lambda faults the returned task too.
     [Fact]
