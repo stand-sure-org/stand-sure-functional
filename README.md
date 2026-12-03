@@ -46,10 +46,12 @@ To opt out, add `<Using Remove="StandSure.Functional" />` to an `ItemGroup` in y
 ### Verify the package
 
 Every package that CI publishes carries signed build provenance (Sigstore, through GitHub artifact
-attestations). It names the repository, workflow and commit that built it. To check a downloaded package:
+attestations). It names the repository, workflow and commit that built it. The signing runs inside
+the shared Oui-DELIVER build workflow, so name that workflow as the signer. To check a downloaded package:
 
 ```bash
-gh attestation verify StandSure.Functional.<version>.nupkg -R stand-sure-org/stand-sure-functional
+gh attestation verify StandSure.Functional.<version>.nupkg -R stand-sure-org/stand-sure-functional \
+  --signer-workflow stand-sure-org/Oui-DELIVER/.github/workflows/build-publish.yml
 ```
 
 Packages published before this was turned on have no attestation.
