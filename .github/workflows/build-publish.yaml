@@ -26,3 +26,5 @@ jobs:
       nugetPackagesPath: ./artifacts/packages
       # global.json selects Microsoft.Testing.Platform; xUnit v3 writes TRX for the test report.
       testArguments: --report-xunit-trx
+      # Sigstore build provenance for each pushed .nupkg (README "Verify the package").
+      attestNugetPackages: true
