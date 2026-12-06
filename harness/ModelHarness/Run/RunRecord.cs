@@ -3,6 +3,7 @@ namespace ModelHarness.Run;
 using System.Collections.Generic;
 
 using ModelHarness.Analysis;
+using ModelHarness.Models;
 using ModelHarness.Probe;
 
 /// <summary>One JSONL line. <c>condition</c>, <c>family</c>, <c>model</c> and <c>task</c> are flat so they work as Loki labels.</summary>
@@ -16,6 +17,8 @@ using ModelHarness.Probe;
 /// <param name="Truncated">True when the model output was cut off (max tokens, safety, ...).</param>
 /// <param name="TransportError">Set when no usable model answer was obtained.</param>
 /// <param name="Notes">Runner-side failures after a model answer (for example the probe threw).</param>
+/// <param name="ToolCalls">with-skill only: every tool call, in order; null for single-shot conditions (field omitted).</param>
+/// <param name="ReadSkill">with-skill only: true when some tool call returned the packaged agent skill.</param>
 public sealed record RunRecord(
     string Ts,
     string RunId,
@@ -37,4 +40,6 @@ public sealed record RunRecord(
     string? StopReason,
     bool Truncated,
     string? TransportError,
-    string? Notes);
+    string? Notes,
+    IReadOnlyList<ToolInvocation>? ToolCalls = null,
+    bool? ReadSkill = null);

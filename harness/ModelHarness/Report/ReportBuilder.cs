@@ -42,6 +42,7 @@ public static class ReportBuilder
 
         AppendDataQuality(sb, scopes, input.MalformedLines, compare, compareName);
         AppendCompileRate(sb, scopes);
+        AppendSkillDiscovery(sb, scopes);
         AppendProbeRates(sb, scopes);
 
         AppendFrequency(sb,
@@ -188,6 +189,46 @@ public static class ReportBuilder
             var eligible = Eligible(s.Records).ToList();
             var compiled = eligible.Count(r => r.CompileSuccess);
             Row(sb, Cell(s.Name), N(eligible.Count), N(compiled), Pct(compiled, eligible.Count));
+        }
+
+        sb.Append('\n');
+    }
+
+    /// <summary>with-skill only (records with tool calls): did the model look, did it read the skill, and did that help.</summary>
+    private static void AppendSkillDiscovery(StringBuilder sb, List<Scope> scopes)
+    {
+        if (!scopes.Any(s => s.Records.Any(r => r.ToolCalls is not null)))
+        {
+            return;
+        }
+
+        sb.Append("## Skill discovery\n\n");
+
+        sb.Append(
+            "with-skill records only. n = eligible records (as in section 1). \"Read the skill\" = some tool call returned the packaged SKILL.md. The last two columns split the compile rate by that, so a low score separates \"never found it\" from \"found it and still failed\".\n\n");
+
+        sb.Append("| Family | n (eligible) | Used a tool | Read the skill | Compiled when read | Compiled when not read |\n|---|---|---|---|---|---|\n");
+
+        foreach (var s in scopes)
+        {
+            var eligible = Eligible(s.Records).Where(r => r.ToolCalls is not null).ToList();
+
+            if (eligible.Count == 0)
+            {
+                continue;
+            }
+
+            var used = eligible.Count(r => r.ToolCalls!.Count > 0);
+            var read = eligible.Where(r => r.ReadSkill == true).ToList();
+            var notRead = eligible.Where(r => r.ReadSkill != true).ToList();
+
+            Row(sb,
+                Cell(s.Name),
+                N(eligible.Count),
+                Of(used, eligible.Count),
+                Of(read.Count, eligible.Count),
+                Of(read.Count(r => r.CompileSuccess), read.Count),
+                Of(notRead.Count(r => r.CompileSuccess), notRead.Count));
         }
 
         sb.Append('\n');
@@ -387,6 +428,8 @@ public static class ReportBuilder
         r.Task.StartsWith(number + "-", StringComparison.Ordinal) || string.Equals(r.Task, number, StringComparison.Ordinal);
 
     private static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Of(int numerator, int denominator) => $"{N(numerator)} of {N(denominator)} ({Pct(numerator, denominator)})";
 
     private static string Pct(int numerator, int denominator) =>
         denominator == 0 ? "n/a" : (100.0 * numerator / denominator).ToString("0.0", CultureInfo.InvariantCulture) + "%";

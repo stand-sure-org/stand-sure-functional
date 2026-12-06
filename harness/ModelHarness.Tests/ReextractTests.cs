@@ -9,6 +9,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelHarness.Analysis;
+using ModelHarness.Models;
 using ModelHarness.Probe;
 using ModelHarness.Reextract;
 using ModelHarness.Run;
@@ -77,6 +78,22 @@ public sealed class ReextractTests : IDisposable
         Parse(written[1]).Usage!.Idioms.Should().Contain("library-result");
 
         summary.Should().Be(new ReextractSummary(Total: 5, Rewritten: 2, PassedThrough: 3, Malformed: 1, CompileDrift: 0));
+    }
+
+    [Fact]
+    public void Reextract_WithSkillRecord_KeepsToolCallsAndReadSkill_AndCompilesAgainstTheLibrary()
+    {
+        ToolInvocation[] calls = [new("inspect_package", "{\"package\":\"StandSure.Functional\"}", 9142, true, ParsedFromText: true)];
+        var record = Record("01-create-user", LibraryResult) with { Condition = RunPlan.WithSkill, ToolCalls = calls, ReadSkill = true };
+
+        using var output = new StringWriter { NewLine = "\n" };
+        var summary = Reextractor.Run([Line(record)], TaskCatalog.Load(TasksRoot), output);
+
+        var rewritten = Parse(output.ToString().TrimEnd('\n'));
+        rewritten.ToolCalls.Should().BeEquivalentTo(calls);
+        rewritten.ReadSkill.Should().BeTrue();
+        rewritten.Usage!.Idioms.Should().Contain("library-result");
+        summary.CompileDrift.Should().Be(0, "with-skill compiles against the library, as recorded");
     }
 
     [Fact]

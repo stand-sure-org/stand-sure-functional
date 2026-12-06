@@ -1,6 +1,7 @@
 namespace ModelHarness.Models;
 
 using System;
+using System.Collections.Generic;
 
 public sealed record ModelResponse(
     string ModelId,
@@ -10,4 +11,5 @@ public sealed record ModelResponse(
     TimeSpan Latency,
     string? Error,
     string? StopReason = null,
-    bool Truncated = false);
+    bool Truncated = false,
+    IReadOnlyList<ToolInvocation>? ToolCalls = null);

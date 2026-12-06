@@ -341,6 +341,99 @@ public sealed class HarnessRunnerTests
         } while (Interlocked.CompareExchange(ref target, value, current) != current);
     }
 
+    private const string LibraryCode =
+        "```csharp\nusing StandSure.Functional;\npublic class Solution { public Result<int> Run() => 1; }\n```";
+
+    [Fact]
+    public async Task WithSkill_UsesTheToolLoop_RecordsTheCalls_AndCompilesAgainstTheLibrary()
+    {
+        var tools = new StubTools();
+        var plan = Plan(condition: RunPlan.WithSkill, models: [Model("openai-compatible", "q")]) with { Tools = tools };
+        var client = new FakeToolClient("openai-compatible", Ok(LibraryCode) with
+        {
+            ToolCalls = [new ToolInvocation("inspect_package", "{\"package\":\"StandSure.Functional\"}", 120, false), new ToolInvocation("inspect_package", "{}", 9000, true)],
+        });
+
+        var (_, lines) = await RunAsync(plan, Clients(client));
+
+        client.ToolsSeen.Should().BeSameAs(tools);
+        var line = lines.Should().ContainSingle().Subject;
+        line.GetProperty("condition").GetString().Should().Be("with-skill");
+        line.GetProperty("compileSuccess").GetBoolean().Should().BeTrue("with-skill references the library, like with-library");
+        line.GetProperty("toolCalls").GetArrayLength().Should().Be(2);
+        line.GetProperty("toolCalls")[0].GetProperty("name").GetString().Should().Be("inspect_package");
+        line.GetProperty("toolCalls")[1].GetProperty("deliveredSkill").GetBoolean().Should().BeTrue();
+        line.GetProperty("readSkill").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task WithSkill_NoToolCalls_RecordsAnEmptyListAndReadSkillFalse()
+    {
+        var plan = Plan(condition: RunPlan.WithSkill, models: [Model("openai-compatible", "q")]) with { Tools = new StubTools() };
+        var client = new FakeToolClient("openai-compatible", Ok(LibraryCode) with { ToolCalls = [] });
+
+        var (_, lines) = await RunAsync(plan, Clients(client));
+
+        var line = lines.Should().ContainSingle().Subject;
+        line.GetProperty("toolCalls").GetArrayLength().Should().Be(0);
+        line.GetProperty("readSkill").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WithSkill_FamilyWithoutToolSupport_IsATransportError()
+    {
+        var plan = Plan(condition: RunPlan.WithSkill, models: [Model("anthropic", "a")]) with { Tools = new StubTools() };
+
+        var (_, lines) = await RunAsync(plan, Clients(new FakeClient("anthropic", _ => Ok(LibraryCode))));
+
+        var line = lines.Should().ContainSingle().Subject;
+        line.GetProperty("transportError").GetString().Should().Contain("tool");
+        line.GetProperty("compileSuccess").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Baseline_RecordsHaveNoToolFields()
+    {
+        var (_, lines) = await RunAsync(Plan(), Clients(new FakeClient("anthropic", _ => Ok(GoodCode))));
+
+        var line = lines.Should().ContainSingle().Subject;
+        line.TryGetProperty("toolCalls", out _).Should().BeFalse("old-style records stay byte-compatible");
+        line.TryGetProperty("readSkill", out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("baseline", false)]
+    [InlineData("with-library", true)]
+    [InlineData("with-skill", true)]
+    public void ReferencesLibrary_ByCondition(string condition, bool expected)
+    {
+        RunPlan.ReferencesLibrary(condition).Should().Be(expected);
+    }
+
+    private sealed class StubTools : IToolExecutor
+    {
+        public IReadOnlyList<ToolDefinition> Tools { get; } = [new("inspect_package", "d", "{\"type\":\"object\"}")];
+
+        public Task<ToolResult> ExecuteAsync(string name, string arguments, CancellationToken ct) =>
+            Task.FromResult(new ToolResult("r", false));
+    }
+
+    private sealed class FakeToolClient(string family, ModelResponse response) : IToolChatClient
+    {
+        public string Family => family;
+
+        public IToolExecutor? ToolsSeen { get; private set; }
+
+        public Task<ModelResponse> CompleteAsync(ModelRequest request, CancellationToken ct) =>
+            throw new InvalidOperationException("with-skill must use the tool loop");
+
+        public Task<ModelResponse> CompleteWithToolsAsync(ModelRequest request, IToolExecutor tools, CancellationToken ct)
+        {
+            this.ToolsSeen = tools;
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class FakeClient(string family, Func<ModelRequest, ModelResponse> respond) : IModelClient
     {
         public string Family => family;
