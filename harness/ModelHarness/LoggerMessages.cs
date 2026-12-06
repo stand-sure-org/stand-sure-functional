@@ -73,4 +73,17 @@ internal static partial class LoggerMessages
         Message = "Re-extracted {Total} lines: {Rewritten} rewritten, {PassedThrough} copied unchanged ({Malformed} malformed); {CompileDrift} records now compile differently (stored values kept) -> {Path}")]
     public static partial void ReextractWritten(
         this ILogger logger, int total, int rewritten, int passedThrough, int malformed, int compileDrift, string path);
+
+    [LoggerMessage(LogLevel.Debug,
+        EventId = 12,
+        EventName = nameof(ToolCalled),
+        Message = "{Family} model {ModelId} called tool {Tool} ({ResultChars} chars returned)")]
+    public static partial void ToolCalled(this ILogger logger, string family, string modelId, string tool, int resultChars);
+
+    [LoggerMessage(
+        EventId = 13,
+        EventName = nameof(InvalidBaseUrl),
+        Level = LogLevel.Warning,
+        Message = "{Variable} is not an absolute http(s) URL; the openai-compatible family is unavailable for this run")]
+    public static partial void InvalidBaseUrl(this ILogger logger, string variable);
 }

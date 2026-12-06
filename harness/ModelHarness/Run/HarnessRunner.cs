@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -219,7 +220,9 @@ public sealed class HarnessRunner(
             StopReason: response?.StopReason,
             Truncated: response?.Truncated ?? false,
             TransportError: transportError,
-            Notes: notes);
+            Notes: notes,
+            ToolCalls: response?.ToolCalls,
+            ReadSkill: response?.ToolCalls is { } toolCalls ? toolCalls.Any(c => c.DeliveredSkill) : null);
     }
 
     private async Task<ModelResponse> CallModelAsync(
@@ -238,7 +241,19 @@ public sealed class HarnessRunner(
 
         try
         {
-            return await client.CompleteAsync(new ModelRequest(model.Id, plan.SystemPrompt, task.Prompt), ct).ConfigureAwait(false);
+            var request = new ModelRequest(model.Id, plan.SystemPrompt, task.Prompt);
+
+            if (plan.Tools is null)
+            {
+                return await client.CompleteAsync(request, ct).ConfigureAwait(false);
+            }
+
+            if (client is not IToolChatClient toolClient)
+            {
+                return new ModelResponse(model.Id, string.Empty, 0, 0, TimeSpan.Zero, $"family '{model.Family}' has no tool support (needed by {plan.Condition})");
+            }
+
+            return await toolClient.CompleteWithToolsAsync(request, plan.Tools, ct).ConfigureAwait(false);
         }
         finally
         {

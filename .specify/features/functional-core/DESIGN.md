@@ -1,7 +1,7 @@
 # Design: Functional Core + Model-Usage Harness
 
-**Version:** 1.8 (Null error observers keep the error)
-**Date:** 2026-11-25
+**Version:** 1.9 (with-skill harness condition)
+**Date:** 2026-12-06
 **Changes:** v1.1 settled harness execution, baseline authority, wire format, telemetry
 firing points, run mode. v1.2: no budget cap (5 runs per cell), Gemini via
 `GEMINI_API_KEY`, local models pulled fresh, baseline authority confirmed by owner.
@@ -14,6 +14,7 @@ v1.6: side-effect forms (`Match` with actions, parameterless `Bind` on `Result<U
 `TapError`) and the pass-through span rule (§`Unit`, "Side-effect forms"; issue #8).
 v1.7: diagnostic ID ranges, and `Unit.Default` as a deprecated alias (§`Unit`, "Diagnostic IDs").
 v1.8: a null `MapError`/`TapError` delegate keeps the original failure (§"Null delegates"; issue #41).
+v1.9: a third harness condition, with-skill: does a model find and use the packaged agent skill (§4, "Two conditions").
 See `DECISION.md` for the why and the scope table.
 
 Items marked **[builder's call]** were proposed by Claude during design and not
@@ -124,6 +125,19 @@ them, then measure how well models use the API we ship.
     the failure. Write idiomatic modern C# 15 / .NET 11." No library mentioned.
   - **With-library**: same task + the one-page API summary (`docs/llm-api-summary.md`,
     produced in Part 2).
+  - **With-skill** (v1.9): baseline text + "The project references the NuGet package
+    StandSure.Functional. You can look at referenced packages with the inspect_package
+    tool before you write code." No summary in the prompt. One tool, `inspect_package`,
+    wraps `dotnet-inspect package` on the locally packed `.nupkg`; its description lists
+    the sections dotnet-inspect reports (Skills among 18) without pointing at it. The
+    packaged `skills/stand-sure-functional/SKILL.md` body equals the summary, so with-library
+    is the ceiling and with-skill measures discovery. Records add `toolCalls` and
+    `readSkill`; the report splits the compile rate by whether the skill was read.
+    Runs through the OpenAI-compatible client (Ollama `/v1` by default,
+    `OPENAI_COMPATIBLE_BASE_URL` / `OPENAI_COMPATIBLE_API_KEY` for a LiteLLM gateway),
+    at most 8 tool turns. Ollama 0.40.19 + qwen3-coder: calls written as text are recovered
+    (`parsedFromText`), and a call the provider swallowed is recorded as truncated
+    (`tool_call_lost`) rather than scored against the model.
 - 5 runs per (model, task, condition), default temperature.
 - Each output is compiled against a small fixture project (task interfaces + stubs;
   in the with-library condition, also the core library).

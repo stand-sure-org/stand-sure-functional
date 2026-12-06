@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-/// <summary>Options of <c>run --condition baseline|with-library [--runs 5] [--models a,b] [--tasks x,y] [--output dir] [--ollama-timeout-minutes 10]</c>.</summary>
+/// <summary>Options of <c>run --condition baseline|with-library|with-skill [--runs 5] [--models a,b] [--tasks x,y] [--output dir] [--ollama-timeout-minutes 10]</c>.</summary>
 public sealed record CliOptions(
     string Condition,
     int Runs,
@@ -16,7 +16,7 @@ public sealed record CliOptions(
     public const int DefaultRuns = 5;
 
     public const string Usage =
-        "usage: run --condition baseline|with-library [--runs N] [--models id,...] [--tasks id,...] [--output dir] [--ollama-timeout-minutes N] (Ctrl+C stops gracefully: finished records stay in the file, in-flight ones are dropped)";
+        "usage: run --condition baseline|with-library|with-skill [--runs N] [--models id,...] [--tasks id,...] [--output dir] [--ollama-timeout-minutes N] (Ctrl+C stops gracefully: finished records stay in the file, in-flight ones are dropped)";
 
     /// <summary>Hand-rolled parser: tiny surface, no dependencies.</summary>
     public static CliParseResult Parse(string[] args)
@@ -80,9 +80,9 @@ public sealed record CliOptions(
             }
         }
 
-        if (condition is not (RunPlan.Baseline or RunPlan.WithLibrary))
+        if (condition is not (RunPlan.Baseline or RunPlan.WithLibrary or RunPlan.WithSkill))
         {
-            return Fail("--condition must be baseline or with-library");
+            return Fail("--condition must be baseline, with-library or with-skill");
         }
 
         return new CliParseResult(new CliOptions(condition, runs, models, tasks, output, ollamaTimeout), null);

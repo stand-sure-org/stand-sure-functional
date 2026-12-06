@@ -15,6 +15,8 @@ using System.Text.Json.Serialization;
 [JsonSerializable(typeof(Wire.GeminiPromptFeedback))]
 [JsonSerializable(typeof(Wire.OllamaRequest))]
 [JsonSerializable(typeof(Wire.OllamaResponse))]
+[JsonSerializable(typeof(Wire.OpenAiRequest))]
+[JsonSerializable(typeof(Wire.OpenAiResponse))]
 internal sealed partial class HarnessJson : JsonSerializerContext
 {
 }

@@ -83,7 +83,7 @@ public static class Reextractor
             return (null, null);
         }
 
-        var withLibrary = string.Equals(record.Condition, RunPlan.WithLibrary, StringComparison.Ordinal);
+        var withLibrary = RunPlan.ReferencesLibrary(record.Condition);
         var compiled = SolutionCompiler.Compile(task, extract.Code, withLibrary);
         return (UsageExtractor.Extract(compiled, task), compiled.Success);
     }

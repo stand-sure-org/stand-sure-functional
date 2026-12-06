@@ -38,7 +38,7 @@ public sealed class RunSupportTests
         anthropic.Error.Should().Contain("ANTHROPIC_API_KEY");
         gemini.Error.Should().Contain("GEMINI_API_KEY");
         handler.Calls.Should().Be(0);
-        clients.Keys.Should().BeEquivalentTo("anthropic", "gemini", "ollama");
+        clients.Keys.Should().BeEquivalentTo("anthropic", "gemini", "ollama", "openai-compatible");
     }
 
     [Fact]
@@ -92,6 +92,70 @@ public sealed class RunSupportTests
         o.Tasks.Should().Equal("01-x", "02-y");
         o.OutputDirectory.Should().Be("/tmp/o");
         o.OllamaTimeout.Should().Be(TimeSpan.FromMinutes(20));
+    }
+
+    [Fact]
+    public async Task ClientFactory_OpenAiCompatible_DefaultsToOllamaV1WithoutAKey()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"x"}}]}""");
+        var clients = ClientFactory.Create(new FakeEnvironment([]), NullLogger.Instance, _ => new HttpClient(handler), TimeSpan.FromMinutes(10));
+
+        var response = await clients["openai-compatible"].CompleteAsync(Request, TestContext.Current.CancellationToken);
+
+        response.Error.Should().BeNull();
+        handler.Request!.RequestUri!.ToString().Should().Be("http://localhost:11434/v1/chat/completions");
+        handler.Request.Headers.Authorization.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ClientFactory_OpenAiCompatible_ReadsBaseUrlAndKey_ForLiteLlm()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"x"}}]}""");
+        var env = new FakeEnvironment(new()
+        {
+            [ClientFactory.OpenAiCompatibleBaseUrlVariable] = "http://localhost:4000/v1",
+            [ClientFactory.OpenAiCompatibleKeyVariable] = "sk-litellm",
+        });
+        var clients = ClientFactory.Create(env, NullLogger.Instance, _ => new HttpClient(handler), TimeSpan.FromMinutes(10));
+
+        _ = await clients["openai-compatible"].CompleteAsync(Request, TestContext.Current.CancellationToken);
+
+        handler.Request!.RequestUri!.ToString().Should().Be("http://localhost:4000/v1/chat/completions");
+        handler.Request.Headers.Authorization!.Parameter.Should().Be("sk-litellm");
+    }
+
+    [Fact]
+    public void Factory_MalformedOpenAiCompatibleBaseUrl_DropsOnlyThatClient()
+    {
+        var env = new FakeEnvironment(new() { [ClientFactory.OpenAiCompatibleBaseUrlVariable] = "localhost:4000 /v1" });
+
+        var clients = ClientFactory.Create(env, NullLogger.Instance, _ => new HttpClient(), TimeSpan.FromMinutes(10));
+
+        clients.Keys.Should().BeEquivalentTo("anthropic", "gemini", "ollama");
+    }
+
+    [Fact]
+    public void Cli_UnknownCondition_NamesEveryCondition()
+    {
+        CliOptions.Parse(["run", "--condition", "nope"]).Error.Should().Contain("baseline").And.Contain("with-library").And.Contain("with-skill");
+    }
+
+    [Fact]
+    public void Cli_AcceptsWithSkill()
+    {
+        CliOptions.Parse(["run", "--condition", "with-skill"]).Options!.Condition.Should().Be("with-skill");
+    }
+
+    [Fact]
+    public void ModelConfig_Conditions_LimitWhereAModelRuns()
+    {
+        var models = ModelConfig.LoadEnabled(
+            """{"models":[{"family":"ollama","id":"a","enabled":true},{"family":"openai-compatible","id":"b","enabled":true,"conditions":["with-skill"]}]}""");
+
+        models[0].AppliesTo("baseline").Should().BeTrue("no list means every condition");
+        models[0].AppliesTo("with-skill").Should().BeTrue();
+        models[1].AppliesTo("baseline").Should().BeFalse();
+        models[1].AppliesTo("with-skill").Should().BeTrue();
     }
 
     [Fact]

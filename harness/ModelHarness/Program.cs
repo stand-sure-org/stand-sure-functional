@@ -1,6 +1,7 @@
 namespace ModelHarness;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -96,6 +97,24 @@ internal static class Program
         }
     }
 
+    private const string LibraryPackageId = "StandSure.Functional";
+
+    /// <summary>The newest <c>StandSure.Functional.*.nupkg</c> in <c>artifacts/packages</c>, or null.</summary>
+    private static string? LatestPackage(string root)
+    {
+        var dir = Path.Combine(root, "artifacts", "packages");
+
+        if (!Directory.Exists(dir))
+        {
+            return null;
+        }
+
+        return Directory.GetFiles(dir, LibraryPackageId + ".*.nupkg")
+            .Where(f => !f.EndsWith(".symbols.nupkg", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+    }
+
     private static async Task<int> RunAsync(CliOptions options, ILogger logger, CancellationToken ct)
     {
         var root = FindRoot();
@@ -108,6 +127,7 @@ internal static class Program
 
         var promptsDir = Path.Combine(root, "harness", "prompts");
         var withLibrary = string.Equals(options.Condition, RunPlan.WithLibrary, StringComparison.Ordinal);
+        var withSkill = string.Equals(options.Condition, RunPlan.WithSkill, StringComparison.Ordinal);
         string systemPrompt;
 
         if (withLibrary)
@@ -126,11 +146,37 @@ internal static class Program
         }
         else
         {
-            systemPrompt = (await File.ReadAllTextAsync(Path.Combine(promptsDir, "system-baseline.md"), ct).ConfigureAwait(false))
+            var promptFile = withSkill ? "system-with-skill.md" : "system-baseline.md";
+            systemPrompt = (await File.ReadAllTextAsync(Path.Combine(promptsDir, promptFile), ct).ConfigureAwait(false))
                 .Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
         }
 
-        var allModels = ModelConfig.LoadEnabledFromFile(Path.Combine(root, "harness", "models.json"));
+        IToolExecutor? tools = null;
+
+        if (withSkill)
+        {
+            var nupkg = LatestPackage(root);
+
+            if (nupkg is null)
+            {
+                logger.CliError("with-skill needs the packed library in artifacts/packages (dotnet pack -c Release). No models were called.");
+                return ExitUsage;
+            }
+
+            tools = new PackageInspectTool(LibraryPackageId, nupkg, new DotnetInspectPackageInspector());
+        }
+
+        var clients = ClientFactory.Create(
+            new ProcessEnvironment(),
+            logger,
+            timeout => new HttpClient { Timeout = timeout },
+            options.OllamaTimeout);
+
+        // A model runs under a condition its entry allows; with-skill also needs a client with a tool loop.
+        var allModels = ModelConfig.LoadEnabledFromFile(Path.Combine(root, "harness", "models.json"))
+            .Where(m => m.AppliesTo(options.Condition))
+            .Where(m => !withSkill || clients.GetValueOrDefault(m.Family) is IToolChatClient)
+            .ToList();
         var allTasks = TaskCatalog.Load(Path.Combine(root, "harness", "tasks"));
         var models = Select(allModels, options.Models, m => m.Id, "model", logger, out var modelsOk);
         var tasks = Select(allTasks, options.Tasks, t => t.Id, "task", logger, out var tasksOk);
@@ -144,13 +190,7 @@ internal static class Program
         Directory.CreateDirectory(outputDir);
         var startedAt = DateTimeOffset.UtcNow;
         var path = Path.Combine(outputDir, HarnessRunner.OutputFileName(startedAt, options.Condition));
-        var plan = new RunPlan(Guid.NewGuid(), options.Condition, systemPrompt, options.Runs, models, tasks);
-
-        var clients = ClientFactory.Create(
-            new ProcessEnvironment(),
-            logger,
-            timeout => new HttpClient { Timeout = timeout },
-            options.OllamaTimeout);
+        var plan = new RunPlan(Guid.NewGuid(), options.Condition, systemPrompt, options.Runs, models, tasks, tools);
 
         var runner = new HarnessRunner(clients, new ProbeExecutorRunner(), logger);
 

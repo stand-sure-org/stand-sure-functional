@@ -10,6 +10,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelHarness.Analysis;
+using ModelHarness.Models;
 using ModelHarness.Probe;
 using ModelHarness.Report;
 using ModelHarness.Run;
@@ -72,6 +73,33 @@ public sealed class ReportBuilderTests
         start.Should().BeGreaterThanOrEqualTo(0, $"heading '{heading}' must exist");
         var next = report.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
         return next < 0 ? report[start..] : report[start..next];
+    }
+
+    private static RunRecord Skill(bool compiled, bool? read, params bool[] delivered) =>
+        Rec("openai-compatible", compiled: compiled) with
+        {
+            Condition = "with-skill",
+            ToolCalls = [.. delivered.Select(d => new ToolInvocation("inspect_package", "{}", 10, d))],
+            ReadSkill = read,
+        };
+
+    [Fact]
+    public void SkillDiscovery_SplitsCompileRateByWhetherTheSkillWasRead()
+    {
+        var log = Log(
+            Skill(compiled: true, read: true, false, true),
+            Skill(compiled: false, read: false),
+            Skill(compiled: true, read: false, false));
+
+        var section = Section(Build(log), "## Skill discovery");
+
+        section.Should().Contain("| openai-compatible | 3 | 2 of 3 (66.7%) | 1 of 3 (33.3%) | 1 of 1 (100.0%) | 1 of 2 (50.0%) |\n");
+    }
+
+    [Fact]
+    public void SkillDiscovery_IsAbsentWithoutToolRecords()
+    {
+        Build(Log(Rec(), Rec("gemini"))).Should().NotContain("## Skill discovery");
     }
 
     [Fact]
