@@ -2,6 +2,7 @@ namespace ModelHarness.Models;
 
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,7 +20,11 @@ internal static partial class TextToolCallParser
     /// <summary>The calls in <paramref name="text"/>, in order, and the prose before the first one.</summary>
     public static (IReadOnlyList<TextCall> Calls, string Preamble) Parse(string text)
     {
-        var matches = FunctionBlock().Matches(text);
+        // A block inside a ``` fence is an example in the answer, not a call.
+        var fences = Fence().Matches(text);
+        var matches = FunctionBlock().Matches(text)
+            .Where(m => !fences.Any(f => m.Index >= f.Index && m.Index < f.Index + f.Length))
+            .ToList();
 
         if (matches.Count == 0)
         {
@@ -28,7 +33,7 @@ internal static partial class TextToolCallParser
 
         List<TextCall> calls = [];
 
-        foreach (Match match in matches)
+        foreach (var match in matches)
         {
             calls.Add(new TextCall(match.Groups["name"].Value, ToJsonObject(match.Groups["body"].Value)));
         }
@@ -85,6 +90,10 @@ internal static partial class TextToolCallParser
             return false;
         }
     }
+
+    /// <summary>A fenced code block; an unclosed fence runs to the end of the text.</summary>
+    [GeneratedRegex(@"```.*?(?:```|\z)", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex Fence();
 
     [GeneratedRegex(@"<function=(?<name>[A-Za-z0-9_.\-]+)>(?<body>.*?)</function>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex FunctionBlock();

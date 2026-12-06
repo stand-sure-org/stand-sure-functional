@@ -82,7 +82,7 @@ public sealed record CliOptions(
 
         if (condition is not (RunPlan.Baseline or RunPlan.WithLibrary or RunPlan.WithSkill))
         {
-            return Fail("--condition must be baseline or with-library");
+            return Fail("--condition must be baseline, with-library or with-skill");
         }
 
         return new CliParseResult(new CliOptions(condition, runs, models, tasks, output, ollamaTimeout), null);

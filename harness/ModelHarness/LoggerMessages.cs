@@ -79,4 +79,11 @@ internal static partial class LoggerMessages
         EventName = nameof(ToolCalled),
         Message = "{Family} model {ModelId} called tool {Tool} ({ResultChars} chars returned)")]
     public static partial void ToolCalled(this ILogger logger, string family, string modelId, string tool, int resultChars);
+
+    [LoggerMessage(
+        EventId = 13,
+        EventName = nameof(InvalidBaseUrl),
+        Level = LogLevel.Warning,
+        Message = "{Variable} is not an absolute http(s) URL; the openai-compatible family is unavailable for this run")]
+    public static partial void InvalidBaseUrl(this ILogger logger, string variable);
 }

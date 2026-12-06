@@ -160,6 +160,20 @@ public sealed class OpenAiCompatibleClientTests
     }
 
     [Fact]
+    public async Task ClosedFunctionBlockInsideFencedCode_IsNotRun()
+    {
+        var answer = """{"choices":[{"finish_reason":"stop","message":{"content":"Example:\n```xml\n<function=inspect_package><parameter=package>X</parameter></function>\n```\nDone."}}]}""";
+        var handler = new SequenceHandler((HttpStatusCode.OK, answer));
+        var tools = new FakeTools(new ToolResult("r", false));
+
+        var response = await Client(handler).CompleteWithToolsAsync(Request, tools, TestContext.Current.CancellationToken);
+
+        handler.Requests.Should().ContainSingle();
+        tools.Calls.Should().BeEmpty();
+        response.Text.Should().Contain("```xml");
+    }
+
+    [Fact]
     public async Task TextToolCall_IsIgnored_WhenNoToolsWereOffered()
     {
         var handler = new SequenceHandler((HttpStatusCode.OK, TextCallTurn));
@@ -195,17 +209,19 @@ public sealed class OpenAiCompatibleClientTests
     }
 
     [Fact]
-    public async Task ToolLoop_StopsAtTheTurnCap_AsTruncated()
+    public async Task ToolLoop_StopsAtTheTurnCap_AsTheModelsOwnFailure_WithoutRunningTheLastCalls()
     {
         var handler = new SequenceHandler((HttpStatusCode.OK, ToolCallTurn));
+        var tools = new FakeTools(new ToolResult("SKILL", DeliveredSkill: true));
 
-        var response = await Client(handler, maxTurns: 3).CompleteWithToolsAsync(Request, new FakeTools(new ToolResult("r", false)), TestContext.Current.CancellationToken);
+        var response = await Client(handler, maxTurns: 3).CompleteWithToolsAsync(Request, tools, TestContext.Current.CancellationToken);
 
         handler.Requests.Should().HaveCount(3);
         response.Error.Should().BeNull();
-        response.Truncated.Should().BeTrue();
+        response.Truncated.Should().BeFalse("a model that never answers has failed; it stays in the compile rate");
         response.StopReason.Should().Be("max_tool_turns");
-        response.ToolCalls.Should().HaveCount(3);
+        response.ToolCalls.Should().HaveCount(2, "the model would never see results of calls made on the last turn");
+        tools.Calls.Should().HaveCount(2);
     }
 
     [Fact]

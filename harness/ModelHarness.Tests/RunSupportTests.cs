@@ -125,6 +125,22 @@ public sealed class RunSupportTests
     }
 
     [Fact]
+    public void Factory_MalformedOpenAiCompatibleBaseUrl_DropsOnlyThatClient()
+    {
+        var env = new FakeEnvironment(new() { [ClientFactory.OpenAiCompatibleBaseUrlVariable] = "localhost:4000 /v1" });
+
+        var clients = ClientFactory.Create(env, NullLogger.Instance, _ => new HttpClient(), TimeSpan.FromMinutes(10));
+
+        clients.Keys.Should().BeEquivalentTo("anthropic", "gemini", "ollama");
+    }
+
+    [Fact]
+    public void Cli_UnknownCondition_NamesEveryCondition()
+    {
+        CliOptions.Parse(["run", "--condition", "nope"]).Error.Should().Contain("baseline").And.Contain("with-library").And.Contain("with-skill");
+    }
+
+    [Fact]
     public void Cli_AcceptsWithSkill()
     {
         CliOptions.Parse(["run", "--condition", "with-skill"]).Options!.Condition.Should().Be("with-skill");

@@ -40,17 +40,25 @@ public static class ClientFactory
             new AnthropicClient(httpFactory(HostedTimeout), environment.Get(AnthropicClient.KeyVariable), logger),
             new GeminiClient(httpFactory(HostedTimeout), environment.Get(GeminiClient.KeyVariable), logger),
             new OllamaClient(httpFactory(ollamaTimeout), logger),
-            new OpenAiCompatibleClient(
-                httpFactory(ollamaTimeout),
-                environment.Get(OpenAiCompatibleKeyVariable),
-                logger,
-                environment.Get(OpenAiCompatibleBaseUrlVariable) is { Length: > 0 } baseUrl ? new Uri(baseUrl) : null),
         ];
         var map = new Dictionary<string, IModelClient>(StringComparer.Ordinal);
         foreach (var client in clients)
         {
             map[client.Family] = client;
         }
+
+        // A malformed gateway URL leaves out only this client; baseline and with-library runs are unaffected.
+        var baseUrl = environment.Get(OpenAiCompatibleBaseUrlVariable);
+        Uri? baseAddress = null;
+
+        if (baseUrl is { Length: > 0 } && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out baseAddress) || baseAddress.Scheme is not ("http" or "https")))
+        {
+            logger.InvalidBaseUrl(OpenAiCompatibleBaseUrlVariable);
+            return map;
+        }
+
+        var openAi = new OpenAiCompatibleClient(httpFactory(ollamaTimeout), environment.Get(OpenAiCompatibleKeyVariable), logger, baseAddress);
+        map[openAi.Family] = openAi;
 
         return map;
     }

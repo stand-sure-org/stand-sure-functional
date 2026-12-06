@@ -22,7 +22,7 @@ using ModelHarness.Models.Wire;
 /// <remarks>
 /// The tool loop sends the conversation, runs every requested tool through <see cref="IToolExecutor"/>, appends the results
 /// and repeats until the model answers without a tool call or <c>maxToolTurns</c> requests have been made (then the answer
-/// is the last text, marked truncated with stop reason <c>max_tool_turns</c>). A call written as Qwen-style text instead of
+/// is the last text, stop reason <c>max_tool_turns</c>, not truncated: the last turn's calls are not run, and never answering is the model's failure). A call written as Qwen-style text instead of
 /// a structured <c>tool_calls</c> entry is recovered by <see cref="TextToolCallParser"/> and flagged. Token counts sum all turns; a provider that
 /// omits <c>usage</c> counts as zero. Never throws except on cancellation.
 /// </remarks>
@@ -141,6 +141,23 @@ public sealed class OpenAiCompatibleClient(
                     calls);
             }
 
+            if (turn >= maxToolTurns)
+            {
+                // The model would never see these results, so they are not run: readSkill reflects only what it read.
+                // Not truncated: a model that keeps calling tools and never answers has failed, and stays in the compile rate.
+                logger.RequestCompleted(this.Family, request.ModelId, stopwatch.ElapsedMilliseconds);
+
+                return new ModelResponse(request.ModelId,
+                    text,
+                    inputTokens,
+                    outputTokens,
+                    stopwatch.Elapsed,
+                    null,
+                    MaxToolTurnsStopReason,
+                    Truncated: false,
+                    calls);
+            }
+
             messages.Add(new OpenAiMessage { Role = "assistant", Content = assistantContent, ToolCalls = requested });
 
             for (var i = 0; i < requested.Count; i++)
@@ -158,21 +175,6 @@ public sealed class OpenAiCompatibleClient(
                     ToolCallId = call.Id ?? $"call_{turn}_{i}",
                     Content = result.Content,
                 });
-            }
-
-            if (turn >= maxToolTurns)
-            {
-                logger.RequestCompleted(this.Family, request.ModelId, stopwatch.ElapsedMilliseconds);
-
-                return new ModelResponse(request.ModelId,
-                    text,
-                    inputTokens,
-                    outputTokens,
-                    stopwatch.Elapsed,
-                    null,
-                    MaxToolTurnsStopReason,
-                    Truncated: true,
-                    calls);
             }
         }
     }
