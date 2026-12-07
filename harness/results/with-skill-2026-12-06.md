@@ -70,7 +70,9 @@ Five runs per model on one task is small; read the zeros as "not found in practi
 
 The README (packed into the `.nupkg`) gained a line near the top naming the skill and the command to print it
 (`dotnet-inspect package StandSure.Functional -S Skills --print`). Same command, models and task.
-Raw records: `harness/results/raw/20261207T100841Z-with-skill.jsonl`.
+Raw records: `harness/results/raw/20261207T100841Z-with-skill.jsonl` (local, gitignored).
+Package: `artifacts/packages/StandSure.Functional.1.0.0.nupkg`, repacked with the new README before the run (the README
+as committed in `a73c414`).
 
 | Model | Runs | Called the tool | Read the README | Read the skill | Compiled | Used the library |
 |---|---|---|---|---|---|---|
