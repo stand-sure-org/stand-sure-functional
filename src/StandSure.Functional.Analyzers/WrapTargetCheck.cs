@@ -32,12 +32,12 @@ internal sealed class WrapTargetCheck
 
     public IMethodSymbol? Core { get; }
 
-    /// <summary>The name the real body must have: <c>Core</c> before a trailing <c>Async</c>, else appended.</summary>
     /// <summary>True for <c>System.Threading.Tasks.Task&lt;T&gt;</c>: such a method calls the wrapper's <c>InvokeAsync</c>.</summary>
     public static bool ReturnsTaskOfT(IMethodSymbol method) =>
         method.ReturnType is INamedTypeSymbol { Name: "Task", IsGenericType: true, TypeArguments.Length: 1 } task
         && task.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks";
 
+    /// <summary>The name the real body must have: <c>Core</c> before a trailing <c>Async</c>, else appended.</summary>
     public static string CoreName(string name) =>
         name.EndsWith("Async", System.StringComparison.Ordinal) && name.Length > "Async".Length
             ? name.Substring(0, name.Length - "Async".Length) + "CoreAsync"
