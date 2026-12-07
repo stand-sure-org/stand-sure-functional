@@ -1,6 +1,6 @@
 # Decision: Compile-time method wrapping
 
-**Version:** 1.0 (owner: continuous, user-supplied wrappers)
+**Version:** 1.1 (owner: agent summary and `ValueTask` scope)
 **Date:** 2026-12-07
 
 ## Question
@@ -102,3 +102,5 @@ is small, and leave wrapping to existing tools (`[LoggerMessage]`, middleware, d
 |---|---|---|
 | Continuous or run-once | Continuous: option (a), a partial-member generator | Owner, 2026-12-07 |
 | Whose boilerplate | A wrapper the user supplies (Castle model); no built-in wrappers in v1 | Owner, 2026-12-07 |
+| Mention in `docs/llm-api-summary.md` (the agent skill and harness prompt) | No. Agents do not reach for it unprompted, SSF3001–3003 teach it at build time, and no harness task needs a wrapper. Revisit only with a harness task that does, so one added line can be measured | Owner, 2026-12-07 |
+| `ValueTask<T>` support | No. The library has no `ValueTask` APIs, and the main hazard (awaiting one instance twice) would sit in the user's wrapper, where only CA2012 can see it, and CA2012 is not a warning at the default analysis level | Owner, 2026-12-07 |
