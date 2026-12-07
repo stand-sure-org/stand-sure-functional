@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Rules for coding agents (SSF1xxx), packed into the StandSure.Functional package under analyzers/dotnet/cs/ (owner,
+    2026-12-07). Each rule explains a diagnostic the compiler already reports at that site; see
+    .specify/features/agent-analyzer/DESIGN.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>$(FunctionalRootName).Analyzers</RootNamespace>
+    <AssemblyName>$(FunctionalRootName).Analyzers</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Not newer than the oldest compiler a consumer can have (the .NET 10 SDK ships Roslyn 5.x), or consumers get CS8032. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(FunctionalRootName).Analyzers.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

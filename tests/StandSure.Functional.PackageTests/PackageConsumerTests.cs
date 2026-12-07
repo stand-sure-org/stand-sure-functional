@@ -41,4 +41,23 @@ public sealed class PackageConsumerTests
 
         build.ExitCode.Should().Be(0, "a file with no using directive should compile against the package. Build output:\n{0}", build.Output);
     }
+
+    // An agent reads only build output: the SSF1001 hint must appear next to the compiler's warning in a real consumer build.
+    [Fact]
+    public async Task Analyzer_ExplainsAnErrorMatchedAgainstAnException_InTheBuildOutput()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static bool IsIo(Error error) => error is System.IO.IOException;
+            }
+            """);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        build.Output.Should().Contain("CS0184").And.Contain("warning SSF1001")
+            .And.Contain("use 'error.Exception is System.IO.IOException'");
+    }
 }

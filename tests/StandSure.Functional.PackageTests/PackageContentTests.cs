@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Xml.Linq;
 using System.Reflection.PortableExecutable;
 
 using AwesomeAssertions;
@@ -81,6 +82,28 @@ public sealed class PackageContentTests
 
         documents.Should().NotBeEmpty()
             .And.OnlyContain(d => d.Name.StartsWith("/_/", StringComparison.Ordinal));
+    }
+
+    // The SSF1xxx analyzer ships inside the core package (owner, 2026-12-07), where the compiler loads it for every consumer.
+    [Fact]
+    public void Package_ShipsTheAnalyzerWhereTheCompilerLoadsIt()
+    {
+        using var package = ZipFile.OpenRead(ConsumerProject.LatestPackage().FullName);
+
+        package.Entries.Select(e => e.FullName).Should().Contain("analyzers/dotnet/cs/StandSure.Functional.Analyzers.dll");
+    }
+
+    // Bundling the analyzer must not turn it, or Roslyn, into a NuGet dependency of the core package.
+    [Fact]
+    public void Nuspec_ListsNoDependencies()
+    {
+        using var package = ZipFile.OpenRead(ConsumerProject.LatestPackage().FullName);
+        var nuspec = package.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase));
+        using var stream = nuspec.Open();
+
+        var document = XDocument.Load(stream);
+
+        document.Descendants().Where(e => e.Name.LocalName == "dependency").Should().BeEmpty();
     }
 
     // Agent skill discovery (dotnet-inspect and others) looks for skills/**/SKILL.md inside a package.
