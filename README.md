@@ -92,7 +92,7 @@ Always name the `Match` arguments: failure comes first, and most other libraries
 The package carries an analyzer that puts fixes into the build output, the one thing every agent reads. When the
 compiler rejects a common wrong guess, an `SSFnnnn` warning beside the error names what to write instead. For example,
 [`SSF1001`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF1001.md) flags an
-`Error` matched against an exception type. It never flags code that builds.
+`Error` matched against an exception type. It never flags code that builds without warnings.
 
 Agents do not read package internals, and the global using means no source file names the namespace, so a
 `PackageReference` alone is invisible to them. Add the block in [`docs/agents/consumer-CLAUDE.md`](docs/agents/consumer-CLAUDE.md)

@@ -11,7 +11,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor ErrorMatchedAgainstException = new(
         id: "SSF1001",
         title: "An Error is not an exception",
-        messageFormat: "'{0}' is an Error, not an exception; the caught exception is '{0}.Exception': use '{0}.Exception is {1}'",
+        messageFormat: "'{0}' is an Error, not an exception; the caught exception is '{0}.Exception': use '{1}'",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

@@ -23,37 +23,40 @@ public sealed class ErrorMatchedAgainstExceptionTests
                                   {
                                   """;
 
+    // The fix fits where the pattern stands: `x.Exception is ...` after `is`, `{ Exception: ... }` in an arm or label,
+    // and it keeps the whole pattern (not, or, designations), so pasting it in compiles and keeps the logic.
     [Theory]
-    [InlineData("public static string F(Error error) => error is DuplicateContactException d ? d.Message : \"\";", "error", "DuplicateContactException d", "CS8121")]
-    [InlineData("public static bool F(Error error) => error is DuplicateContactException;", "error", "DuplicateContactException", "CS0184")]
-    [InlineData("public static string F(Error e) => e switch { IOException x => x.Message, _ => e.Message };", "e", "IOException x", "CS8121")]
-    [InlineData("public static string F(Error e) { switch (e) { case IOException x: return x.Message; default: return \"\"; } }", "e", "IOException x", "CS8121")]
-    [InlineData("public static bool F(Result<int> r) => r.TryGetValue(out Error? e) && e is IOException { Message: \"x\" };", "e", "IOException { Message: \"x\" }", "CS8121")]
-    [InlineData("public static string F(Error e) { switch (e) { case IOException: return \"io\"; default: return \"\"; } }", "e", "IOException", "CS8121")]
-    public async Task MatchingAnErrorAgainstAnExceptionType_Fires_NextToTheCompilersDiagnostic(string member, string input, string pattern, string compilerId)
+    [InlineData("public static string F(Error error) => error is DuplicateContactException d ? d.Message : \"\";", "error", "error.Exception is DuplicateContactException d", "CS8121")]
+    [InlineData("public static bool F(Error error) => error is DuplicateContactException;", "error", "error.Exception is DuplicateContactException", "CS0184")]
+    [InlineData("public static bool F(Error e) => e is not IOException;", "e", "e.Exception is not IOException", "CS8121")]
+    [InlineData("public static bool F(Error e) => e is IOException or TimeoutException;", "e", "e.Exception is IOException or TimeoutException", "CS8121")]
+    [InlineData("public static bool F(Error e) => e is not (IOException or TimeoutException);", "e", "e.Exception is not (IOException or TimeoutException)", "CS8121")]
+    [InlineData("public static bool F(Result<int> r) => r.TryGetValue(out Error? e) && e is IOException { Message: \"x\" };", "e", "e.Exception is IOException { Message: \"x\" }", "CS8121")]
+    [InlineData("public static string F(Error e) => e switch { IOException x => x.Message, _ => e.Message };", "e", "{ Exception: IOException x }", "CS8121")]
+    [InlineData("public static string F(Error e) { switch (e) { case IOException x: return x.Message; default: return \"\"; } }", "e", "{ Exception: IOException x }", "CS8121")]
+    [InlineData("public static string F(Error e) { switch (e) { case IOException: return \"io\"; default: return \"\"; } }", "e", "{ Exception: IOException }", "CS8121")]
+    public async Task MatchingAnErrorAgainstAnExceptionType_Fires_NextToTheCompilersDiagnostic(string member, string input, string fix, string compilerId)
     {
         var run = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), $"{Header}\n{member}\n}}", TestContext.Current.CancellationToken);
 
         var diagnostic = run.AnalyzerDiagnostics.Should().ContainSingle().Subject;
         diagnostic.Id.Should().Be("SSF1001");
         diagnostic.Severity.Should().Be(Microsoft.CodeAnalysis.DiagnosticSeverity.Warning);
-        diagnostic.GetMessage().Should().Be(
-            $"'{input}' is an Error, not an exception; the caught exception is '{input}.Exception': use '{input}.Exception is {pattern}'");
+        diagnostic.GetMessage().Should().Be($"'{input}' is an Error, not an exception; the caught exception is '{input}.Exception': use '{fix}'");
         run.CompilerIdsAt(diagnostic).Should().Contain(compilerId, "SSF1001 only explains a diagnostic the compiler already reports");
     }
 
-    [Fact]
-    public async Task EachExceptionTypeInAnOrPattern_GetsItsOwnDiagnostic()
+    // The suggested fix must compile in place of the original.
+    [Theory]
+    [InlineData("public static bool F(Error e) => e.Exception is not (IOException or TimeoutException);")]
+    [InlineData("public static string F(Error e) => e switch { { Exception: IOException x } => x.Message, _ => e.Message };")]
+    [InlineData("public static string F(Error e) { switch (e) { case { Exception: IOException }: return \"io\"; default: return \"\"; } }")]
+    public async Task SuggestedFixes_Compile(string member)
     {
-        var run = await AnalyzerRun.RunAsync(
-            new ErrorMatchedAgainstExceptionAnalyzer(),
-            $"{Header}\npublic static bool F(Error e) => e is IOException or TimeoutException;\n}}",
-            TestContext.Current.CancellationToken);
+        var run = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), $"{Header}\n{member}\n}}", TestContext.Current.CancellationToken);
 
-        run.AnalyzerDiagnostics.Select(d => d.GetMessage()).Should().Equal(
-            "'e' is an Error, not an exception; the caught exception is 'e.Exception': use 'e.Exception is IOException'",
-            "'e' is an Error, not an exception; the caught exception is 'e.Exception': use 'e.Exception is TimeoutException'");
-        run.AnalyzerDiagnostics.Should().AllSatisfy(d => run.CompilerIdsAt(d).Should().Contain("CS8121"));
+        run.CompilerDiagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Should().BeEmpty();
+        run.AnalyzerDiagnostics.Should().BeEmpty();
     }
 
     [Theory]

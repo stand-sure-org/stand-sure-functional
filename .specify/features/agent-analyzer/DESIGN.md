@@ -66,13 +66,20 @@ principle hold by construction.
 - Non-exception types.
 - A consumer's own `Error` type.
 
-**Message:** `'{0}' is an Error, not an exception; the caught exception is '{0}.Exception': use '{0}.Exception is {1}'`.
-For a switch arm, `{0}` is the switch's input expression.
+**Message:** `'{0}' is an Error, not an exception; the caught exception is '{0}.Exception': use '{1}'`. `{0}` is the matched
+value; for a switch arm or label, that is the switch's input expression. `{1}` is a fix that fits its position and keeps
+the whole pattern (`not`, `or`, designations):
 
-**Detection:**
-- A syntax-node action on `IsExpression`, `DeclarationPattern`, `TypePattern` and `RecursivePattern` (with a type).
-- The input type is `SemanticModel.GetTypeInfo(pattern).Type` for a pattern, and the left operand's type for `is`.
-- The tests verify that both still resolve when the compilation has CS8121.
+| Position | `{1}` |
+|---|---|
+| `is` | `{0}.Exception is <pattern>` |
+| Switch arm, `case` label | `{ Exception: <pattern> }` |
+
+One diagnostic per pattern, however many exception types it names. Tests compile each kind of fix.
+
+**Detection:** a syntax-node action on `IsExpression`, `IsPatternExpression`, `SwitchExpressionArm`, `CasePatternSwitchLabel`
+and `CaseSwitchLabel`. The input is the matched expression's type. The pattern is searched through `and`/`or`/`not`/parentheses
+(not into subpatterns, whose input is a member) for a name that binds to an `Exception` subtype. Verified on code with CS8121.
 
 ## Later rules (each re-checked against the current library before it is written)
 

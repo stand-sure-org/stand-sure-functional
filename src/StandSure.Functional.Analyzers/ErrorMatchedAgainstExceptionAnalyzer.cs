@@ -1,5 +1,6 @@
 namespace StandSure.Functional.Analyzers;
 
+using System;
 using System.Collections.Immutable;
 
 using Microsoft.CodeAnalysis;
@@ -8,9 +9,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
-/// SSF1001: explains CS8121 / CS0184 when an <c>Error</c> is matched against an exception type
-/// (<c>error is DuplicateContactException ex</c>, a switch arm or a <c>case</c> label). The compiler always reports
-/// one of those there, because <c>Error</c> is a sealed class unrelated to <see cref="System.Exception"/>.
+/// SSF1001: explains CS8121 / CS0184 when an <c>Error</c> is matched against an exception type. The compiler always
+/// reports one of those there, because <c>Error</c> is a sealed class unrelated to <see cref="System.Exception"/>.
+/// One diagnostic per whole pattern, whose fix keeps the pattern's logic (<c>not</c>, <c>or</c>, designations) and fits
+/// where it stands: <c>error.Exception is ...</c> in an <c>is</c>, <c>{ Exception: ... }</c> in a switch arm or <c>case</c>.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
@@ -41,128 +43,94 @@ internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
 
         var types = new Types(error, exception);
 
-        context.RegisterSyntaxNodeAction(c => AnalyzeIsExpression(c, types), SyntaxKind.IsExpression);
-        context.RegisterSyntaxNodeAction(c => AnalyzeCaseLabel(c, types), SyntaxKind.CaseSwitchLabel);
         context.RegisterSyntaxNodeAction(
-            c => AnalyzePattern(c, types),
-            SyntaxKind.DeclarationPattern,
-            SyntaxKind.TypePattern,
-            SyntaxKind.RecursivePattern,
-            SyntaxKind.ConstantPattern);
+            c => Analyze(c, types),
+            SyntaxKind.IsExpression,
+            SyntaxKind.IsPatternExpression,
+            SyntaxKind.SwitchExpressionArm,
+            SyntaxKind.CasePatternSwitchLabel,
+            SyntaxKind.CaseSwitchLabel);
     }
 
-    /// <summary><c>error is DuplicateContactException</c> (a type test, CS0184).</summary>
-    private static void AnalyzeIsExpression(SyntaxNodeAnalysisContext context, Types types)
+    private static void Analyze(SyntaxNodeAnalysisContext context, Types types)
     {
-        if (context.Node is not BinaryExpressionSyntax { Left: { } left, Right: { } right } node)
+        var match = Describe(context.Node);
+
+        if (match is null)
         {
             return;
         }
 
-        var input = context.SemanticModel.GetTypeInfo(left, context.CancellationToken).Type;
-        var tested = context.SemanticModel.GetTypeInfo(right, context.CancellationToken).Type;
+        var inputType = context.SemanticModel.GetTypeInfo(match.Input, context.CancellationToken).Type;
 
-        if (!IsError(input, types) || !IsException(tested, types))
+        if (!IsError(inputType, types) || !NamesExceptionType(match.Tested, context, types))
         {
             return;
         }
+
+        var input = match.Input.ToString();
 
         context.ReportDiagnostic(Diagnostic.Create(
-            Descriptors.ErrorMatchedAgainstException, node.GetLocation(), left.ToString(), right.ToString()));
+            Descriptors.ErrorMatchedAgainstException, match.Location, input, match.Fix(input)));
     }
 
-    /// <summary><c>case IOException:</c> in a switch on an <c>Error</c>: a type named in a classic case label.</summary>
-    private static void AnalyzeCaseLabel(SyntaxNodeAnalysisContext context, Types types)
+    /// <summary>The matched value, the tested pattern or type, where to report, and the fix for that position.</summary>
+    private static Match? Describe(SyntaxNode node)
     {
-        if (context.Node is not CaseSwitchLabelSyntax { Value: { } value, Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } })
+        switch (node)
         {
-            return;
+            // error is DuplicateContactException (a type test, CS0184)
+            case BinaryExpressionSyntax { Left: { } left, Right: { } right }:
+                return new Match(left, right, node.GetLocation(), input => $"{input}.Exception is {right}");
+
+            // error is DuplicateContactException ex
+            case IsPatternExpressionSyntax { Expression: { } expression, Pattern: { } pattern }:
+                return new Match(expression, pattern, pattern.GetLocation(), input => $"{input}.Exception is {pattern}");
+
+            // error switch { IOException x => ... }
+            case SwitchExpressionArmSyntax { Pattern: { } pattern, Parent: SwitchExpressionSyntax { GoverningExpression: { } governing } }:
+                return new Match(governing, pattern, pattern.GetLocation(), _ => $"{{ Exception: {pattern} }}");
+
+            // case IOException x:
+            case CasePatternSwitchLabelSyntax { Pattern: { } pattern, Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } }:
+                return new Match(switchStatement.Expression, pattern, pattern.GetLocation(), _ => $"{{ Exception: {pattern} }}");
+
+            // case IOException:  (a classic label naming a type)
+            case CaseSwitchLabelSyntax { Value: { } value, Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } }:
+                return new Match(switchStatement.Expression, value, value.GetLocation(), _ => $"{{ Exception: {value} }}");
+
+            default:
+                return null;
         }
-
-        var tested = context.SemanticModel.GetTypeInfo(value, context.CancellationToken).Type;
-        var input = context.SemanticModel.GetTypeInfo(switchStatement.Expression, context.CancellationToken).Type;
-
-        if (!IsError(input, types) || !IsException(tested, types))
-        {
-            return;
-        }
-
-        context.ReportDiagnostic(Diagnostic.Create(
-            Descriptors.ErrorMatchedAgainstException, value.GetLocation(), switchStatement.Expression.ToString(), value.ToString()));
     }
 
-    /// <summary>A pattern on an <c>Error</c> naming an exception type (CS8121).</summary>
-    private static void AnalyzePattern(SyntaxNodeAnalysisContext context, Types types)
+    /// <summary>
+    /// True when the pattern names a type derived from <see cref="System.Exception"/> through and/or/not/parentheses, not
+    /// inside property or positional subpatterns, whose input is a member rather than the <c>Error</c>.
+    /// </summary>
+    private static bool NamesExceptionType(SyntaxNode tested, SyntaxNodeAnalysisContext context, Types types) => tested switch
     {
-        var pattern = (PatternSyntax)context.Node;
-        var typeSyntax = TypeOf(pattern);
+        BinaryPatternSyntax binary => NamesExceptionType(binary.Left, context, types) || NamesExceptionType(binary.Right, context, types),
+        UnaryPatternSyntax unary => NamesExceptionType(unary.Pattern, context, types),
+        ParenthesizedPatternSyntax parenthesized => NamesExceptionType(parenthesized.Pattern, context, types),
+        DeclarationPatternSyntax declaration => IsExceptionType(declaration.Type, context, types),
+        TypePatternSyntax type => IsExceptionType(type.Type, context, types),
+        RecursivePatternSyntax { Type: { } recursiveType } => IsExceptionType(recursiveType, context, types),
 
-        if (typeSyntax is null)
-        {
-            return;
-        }
-
-        var tested = context.SemanticModel.GetTypeInfo(typeSyntax, context.CancellationToken).Type;
-
-        if (!IsException(tested, types))
-        {
-            return;
-        }
-
-        // Only a pattern applied to the matched value itself (through and/or/not/parentheses), not one nested in a
-        // property or positional subpattern, whose input is a member.
-        var governing = GoverningExpression(pattern);
-
-        if (governing is null)
-        {
-            return;
-        }
-
-        var input = context.SemanticModel.GetTypeInfo(governing, context.CancellationToken).Type;
-
-        if (!IsError(input, types))
-        {
-            return;
-        }
-
-        context.ReportDiagnostic(Diagnostic.Create(
-            Descriptors.ErrorMatchedAgainstException, pattern.GetLocation(), governing.ToString(), pattern.ToString()));
-    }
-
-    private static SyntaxNode? TypeOf(PatternSyntax pattern) => pattern switch
-    {
-        DeclarationPatternSyntax declaration => declaration.Type,
-        TypePatternSyntax type => type.Type,
-        RecursivePatternSyntax recursive => recursive.Type,
-
-        // `case IOException:` parses as a constant pattern whose expression names a type.
-        ConstantPatternSyntax constant => constant.Expression,
-        _ => null,
+        // `case IOException:` and `x is IOException` reach here as an expression naming a type.
+        ConstantPatternSyntax constant => IsExceptionType(constant.Expression, context, types),
+        ExpressionSyntax expression => IsExceptionType(expression, context, types),
+        _ => false,
     };
 
-    private static ExpressionSyntax? GoverningExpression(PatternSyntax pattern)
+    private static bool IsExceptionType(SyntaxNode node, SyntaxNodeAnalysisContext context, Types types)
     {
-        SyntaxNode node = pattern;
-
-        while (node.Parent is BinaryPatternSyntax or UnaryPatternSyntax or ParenthesizedPatternSyntax)
+        // Only a name that binds to a type: `error is someConstant` is not a type test.
+        if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not ITypeSymbol type)
         {
-            node = node.Parent;
+            return false;
         }
 
-        return node.Parent switch
-        {
-            IsPatternExpressionSyntax isPattern => isPattern.Expression,
-            SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax switchExpression } => switchExpression.GoverningExpression,
-            CasePatternSwitchLabelSyntax { Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } } => switchStatement.Expression,
-            _ => null,
-        };
-    }
-
-    private static bool IsError(ITypeSymbol? type, Types types) =>
-        type is not null && SymbolEqualityComparer.Default.Equals(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), types.Error);
-
-    private static bool IsException(ITypeSymbol? type, Types types)
-    {
         for (var current = type; current is not null && current.TypeKind != TypeKind.Error; current = current.BaseType)
         {
             if (SymbolEqualityComparer.Default.Equals(current, types.Exception))
@@ -172,6 +140,21 @@ internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
         }
 
         return false;
+    }
+
+    private static bool IsError(ITypeSymbol? type, Types types) =>
+        type is not null && SymbolEqualityComparer.Default.Equals(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), types.Error);
+
+    /// <summary>A match on a value: its input, the pattern or type tested, where to report, and the fix.</summary>
+    private sealed class Match(ExpressionSyntax input, SyntaxNode tested, Location location, Func<string, string> fix)
+    {
+        public ExpressionSyntax Input { get; } = input;
+
+        public SyntaxNode Tested { get; } = tested;
+
+        public Location Location { get; } = location;
+
+        public Func<string, string> Fix { get; } = fix;
     }
 
     /// <summary>The library and BCL types the rule compares against, resolved once per compilation.</summary>
