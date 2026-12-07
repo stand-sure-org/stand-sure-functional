@@ -33,6 +33,11 @@ internal sealed class WrapTargetCheck
     public IMethodSymbol? Core { get; }
 
     /// <summary>The name the real body must have: <c>Core</c> before a trailing <c>Async</c>, else appended.</summary>
+    /// <summary>True for <c>System.Threading.Tasks.Task&lt;T&gt;</c>: such a method calls the wrapper's <c>InvokeAsync</c>.</summary>
+    public static bool ReturnsTaskOfT(IMethodSymbol method) =>
+        method.ReturnType is INamedTypeSymbol { Name: "Task", IsGenericType: true, TypeArguments.Length: 1 } task
+        && task.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks";
+
     public static string CoreName(string name) =>
         name.EndsWith("Async", System.StringComparison.Ordinal) && name.Length > "Async".Length
             ? name.Substring(0, name.Length - "Async".Length) + "CoreAsync"
@@ -132,10 +137,19 @@ internal sealed class WrapTargetCheck
             return "it returns a pointer";
         }
 
-        if (method.ReturnType.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks"
-            && method.ReturnType.Name is "Task" or "ValueTask")
+        if (method.ReturnType is INamedTypeSymbol { ContainingNamespace: var ns, Name: "Task" or "ValueTask" } task
+            && ns?.ToDisplayString() == "System.Threading.Tasks")
         {
-            return "it returns a task (async methods are not supported yet)";
+            // Task<T> is wrapped through InvokeAsync; the others have no supported wrapper shape yet.
+            if (task.Name == "ValueTask")
+            {
+                return $"it returns {(task.IsGenericType ? "ValueTask<T>" : "ValueTask")} (only Task<T> is supported)";
+            }
+
+            if (!task.IsGenericType)
+            {
+                return "it returns Task without a result (only Task<T> is supported)";
+            }
         }
 
         if (method.IsExtensionMethod)

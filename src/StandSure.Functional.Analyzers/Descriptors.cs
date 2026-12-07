@@ -77,8 +77,8 @@ internal static class Descriptors
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Supported: non-void methods of partial classes and records, with parameters passed by value. Not supported: void, "
-                     + "tasks, by-reference parameters or returns, ref structs, pointers, structs, extension methods.",
+        description: "Supported: non-void methods (Task<T> through InvokeAsync) of partial classes and records, with parameters passed by value. Not supported: void, "
+                     + "Task without a result, ValueTask, by-reference parameters or returns, ref structs, pointers, structs, extension methods.",
         helpLinkUri: HelpBase + "SSF3002.md");
 
     /// <summary>SSF3003 (Error): <c>[WrapWith]</c> on a method that is not a body-less partial declaration in partial types.</summary>

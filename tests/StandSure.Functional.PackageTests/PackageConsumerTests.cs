@@ -158,6 +158,13 @@ public sealed class PackageConsumerTests
                     Calls++;
                     return next(state);
                 }
+
+                public static async System.Threading.Tasks.Task<TResult> InvokeAsync<TState, TResult>(
+                    TState state, System.Func<TState, System.Threading.Tasks.Task<TResult>> next, string member)
+                {
+                    Calls++;
+                    return await next(state).ConfigureAwait(false);
+                }
             }
 
             public sealed record Order(int Id);
@@ -167,7 +174,16 @@ public sealed class PackageConsumerTests
                 [WrapWith(typeof(Counting))]
                 public partial Result<Order> Place(int id, string? note);
 
+                [WrapWith(typeof(Counting))]
+                public partial System.Threading.Tasks.Task<Result<Order>> PlaceAsync(int id, System.Threading.CancellationToken ct);
+
                 private Result<Order> PlaceCore(int id, string? note) => new Order(id);
+
+                private async System.Threading.Tasks.Task<Result<Order>> PlaceCoreAsync(int id, System.Threading.CancellationToken ct)
+                {
+                    await System.Threading.Tasks.Task.Delay(1, ct).ConfigureAwait(false);
+                    return new Order(id);
+                }
             }
             """);
         File.WriteAllText(Path.Combine(consumer.Directory, "Directory.Build.props"),

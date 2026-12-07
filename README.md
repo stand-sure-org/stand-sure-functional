@@ -105,11 +105,18 @@ public static class Traced
         using var activity = Source.StartActivity(member);   // member is "OrderService.Place"
         return next(state);
     }
+
+    // for methods returning Task<T>: PlaceAsync's body is PlaceCoreAsync
+    public static async Task<TResult> InvokeAsync<TState, TResult>(TState state, Func<TState, Task<TResult>> next, string member)
+    {
+        using var activity = Source.StartActivity(member);
+        return await next(state).ConfigureAwait(false);
+    }
 }
 ```
 
 Misuse is a build error that says what to fix ([`SSF3001`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF3001.md)–[`SSF3003`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF3003.md)).
-Async methods are not supported yet.
+`Task<T>` methods are wrapped through `InvokeAsync`; `Task` without a result and `ValueTask` are not supported yet.
 
 ## Documentation
 

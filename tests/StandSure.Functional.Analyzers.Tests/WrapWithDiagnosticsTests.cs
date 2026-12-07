@@ -20,6 +20,7 @@ public sealed class WrapWithDiagnosticsTests
                                   public static class Log
                                   {
                                       public static TResult Invoke<TState, TResult>(TState state, Func<TState, TResult> next, string member) => next(state);
+                                      public static System.Threading.Tasks.Task<TResult> InvokeAsync<TState, TResult>(TState state, Func<TState, System.Threading.Tasks.Task<TResult>> next, string member) => next(state);
                                   }
                                   """;
 
@@ -28,7 +29,10 @@ public sealed class WrapWithDiagnosticsTests
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial int Place(int id); private int PlaceCore(long id) => 1; }", "SSF3001", "[WrapWith] on 'Place' needs its body in a method named 'PlaceCore' with the same parameters and return type")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial int Place(int id); private int Other(int id) => id; }", "SSF3001", "[WrapWith] on 'Place' needs its body in a method named 'PlaceCore' with the same parameters and return type")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial string? Find(string? id); private string FindCore(string? id) => \"\"; }", "SSF3001", "[WrapWith] on 'Find' needs its body in a method named 'FindCore' with the same parameters and return type")]
-    [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task<int> PlaceAsync(int id); private System.Threading.Tasks.Task<int> PlaceCoreAsync(int id) => System.Threading.Tasks.Task.FromResult(id); }", "SSF3002", "[WrapWith] cannot wrap 'PlaceAsync': it returns a task (async methods are not supported yet)")]
+    [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task<int> PlaceAsync(int id); private System.Threading.Tasks.Task<int> PlaceCoreAsync(int id) => System.Threading.Tasks.Task.FromResult(id); }", null, null)]
+    [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task<int> PlaceAsync(int id); private System.Threading.Tasks.Task<long> PlaceCoreAsync(int id) => System.Threading.Tasks.Task.FromResult(1L); }", "SSF3001", "[WrapWith] on 'PlaceAsync' needs its body in a method named 'PlaceCoreAsync' with the same parameters and return type")]
+    [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task PlaceAsync(int id); private System.Threading.Tasks.Task PlaceCoreAsync(int id) => System.Threading.Tasks.Task.CompletedTask; }", "SSF3002", "[WrapWith] cannot wrap 'PlaceAsync': it returns Task without a result (only Task<T> is supported)")]
+    [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial System.Threading.Tasks.ValueTask<int> PlaceAsync(int id); private System.Threading.Tasks.ValueTask<int> PlaceCoreAsync(int id) => new(id); }", "SSF3002", "[WrapWith] cannot wrap 'PlaceAsync': it returns ValueTask<T> (only Task<T> is supported)")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] partial void Place(int id); private void PlaceCore(int id) { } }", "SSF3002", "[WrapWith] cannot wrap 'Place': it returns void")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial int Place(ref int id); private int PlaceCore(ref int id) => id; }", "SSF3002", "[WrapWith] cannot wrap 'Place': parameter 'id' is passed by reference")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial int Place(Span<int> ids); private int PlaceCore(Span<int> ids) => 1; }", "SSF3002", "[WrapWith] cannot wrap 'Place': parameter 'ids' is a ref struct")]

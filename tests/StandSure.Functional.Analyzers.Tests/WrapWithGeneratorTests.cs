@@ -1,6 +1,7 @@
 namespace StandSure.Functional.Analyzers.Tests;
 
 using System.Linq;
+using System.Threading.Tasks;
 
 using AwesomeAssertions;
 
@@ -17,6 +18,7 @@ public sealed class WrapWithGeneratorTests
     private const string Wrapper = """
                                    using System;
                                    using System.Collections.Generic;
+                                   using System.Threading.Tasks;
                                    using StandSure.Functional;
                                    public static class Log
                                    {
@@ -26,6 +28,15 @@ public sealed class WrapWithGeneratorTests
                                        {
                                            Calls.Add(member);
                                            return next(state);
+                                       }
+
+                                       public static async Task<TResult> InvokeAsync<TState, TResult>(TState state, Func<TState, Task<TResult>> next, string member)
+                                       {
+                                           Calls.Add(member);
+                                           await Task.Delay(1).ConfigureAwait(false);
+                                           var result = await next(state).ConfigureAwait(false);
+                                           Calls.Add(member + ":exit");
+                                           return result;
                                        }
                                    }
                                    """;
@@ -78,6 +89,10 @@ public sealed class WrapWithGeneratorTests
     [InlineData("public virtual partial int Virt(); private int VirtCore() => 1;", "new Svc().Virt()")]
     [InlineData("public partial T Echo<T>(T x); private T EchoCore<T>(T x) => x;", "new Svc().Echo(1)")]
     [InlineData("public partial T? Maybe<T>(T? x) where T : class; private T? MaybeCore<T>(T? x) where T : class => x; public partial int One(); private int OneCore() => 1;", "new Svc().One()")]
+    [InlineData("public partial Task<int> GetAsync(); private async Task<int> GetCoreAsync() => await Task.Run(() => 1).ConfigureAwait(false);", "new Svc().GetAsync().Result")]
+    [InlineData("public static partial Task<int> AddAsync(int a, int b); private static Task<int> AddCoreAsync(int a, int b) => Task.FromResult(a + b - 2);", "Svc.AddAsync(1, 2).Result")]
+    [InlineData("public partial Task<T> EchoAsync<T>(T x, System.Threading.CancellationToken ct) where T : notnull; private Task<T> EchoCoreAsync<T>(T x, System.Threading.CancellationToken ct) where T : notnull => Task.FromResult(x);", "new Svc().EchoAsync(1, default).Result")]
+    [InlineData("public partial Task<string?> FindAsync(string? key); private Task<string?> FindCoreAsync(string? key) => Task.FromResult(key); public partial int One(); private int OneCore() => 1;", "new Svc().One()")]
     public void Shapes_CompileWarningFree_AndCallTheWrapper(string members, string call)
     {
         var source = Wrapper + $$"""
@@ -93,7 +108,9 @@ public sealed class WrapWithGeneratorTests
                 {
                     Log.Calls.Clear();
                     var value = {{call}};
-                    return Log.Calls.Count == 1 && value == 1 ? 1 : -Log.Calls.Count;
+                    // the async rows' calls end with .Result: the wrapper awaits with ConfigureAwait(false)
+                    var entered = Log.Calls.FindAll(c => !c.EndsWith(":exit")).Count;
+                    return entered == 1 && value == 1 ? 1 : -Log.Calls.Count;
                 }
             }
             """;
@@ -340,6 +357,107 @@ public sealed class WrapWithGeneratorTests
         error.GetMessage().Should().Contain("'NoInvoke' does not contain a definition for 'Invoke'");
     }
 
+    // Task<T>: InvokeAsync runs around the awaited body, not only around creating the task.
+    [Fact]
+    public void AsyncMethod_CallsInvokeAsync_AroundTheAwait()
+    {
+        const string source = Wrapper + """
+
+            public sealed record Order(int Id, string? Note);
+
+            public partial class OrderService
+            {
+                public readonly List<string> Steps = new();
+
+                [WrapWith(typeof(Log))]
+                public partial Task<Result<Order>> PlaceAsync(int id, string? note, System.Threading.CancellationToken ct);
+
+                private async Task<Result<Order>> PlaceCoreAsync(int id, string? note, System.Threading.CancellationToken ct)
+                {
+                    await Task.Delay(1, ct).ConfigureAwait(false);
+                    Log.Calls.Add("body");
+                    return new Order(id, note);
+                }
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Log.Calls.Clear();
+                    var placed = new OrderService().PlaceAsync(7, "rush", default).GetAwaiter().GetResult();
+                    return $"{string.Join(",", Log.Calls)}|{placed.GetValueOrDefault(new Order(0, null))}";
+                }
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Call("Probe", "Run").Should().Be("OrderService.PlaceAsync,body,OrderService.PlaceAsync:exit|Order { Id = 7, Note = rush }");
+    }
+
+    [Fact]
+    public void GeneratedAsyncText_IsPinned()
+    {
+        const string source = Wrapper + """
+
+            namespace Shop;
+
+            public partial class OrderService
+            {
+                [WrapWith(typeof(Log))]
+                public partial Task<int> CountAsync(string? filter);
+
+                private Task<int> CountCoreAsync(string? filter) => Task.FromResult(1);
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Generated.Should().ContainSingle().Which.ReplaceLineEndings("\n").Should().Be("""
+            // <auto-generated/>
+            #nullable enable
+
+            namespace Shop
+            {
+                partial class OrderService
+                {
+                    public partial global::System.Threading.Tasks.Task<int> CountAsync(string? filter) =>
+                        global::Log.InvokeAsync((this, filter), static __state => __state.Item1.CountCoreAsync(__state.Item2), "OrderService.CountAsync");
+                }
+            }
+
+            """);
+    }
+
+    // A wrapper with Invoke but no InvokeAsync: the compiler's error in the generated file names InvokeAsync.
+    [Fact]
+    public void WrapperWithoutInvokeAsync_FailsInTheGeneratedFile_NamingInvokeAsync()
+    {
+        const string source = Wrapper + """
+
+            public static class SyncOnly
+            {
+                public static TResult Invoke<TState, TResult>(TState state, Func<TState, TResult> next, string member) => next(state);
+            }
+
+            public partial class Svc
+            {
+                [WrapWith(typeof(SyncOnly))]
+                public partial Task<int> CountAsync();
+
+                private Task<int> CountCoreAsync() => Task.FromResult(1);
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        var error = run.Problems.Should().ContainSingle().Subject;
+        error.Id.Should().Be("CS0117");
+        error.GetMessage().Should().Contain("'SyncOnly' does not contain a definition for 'InvokeAsync'");
+    }
+
     [Fact]
     public void GeneratedText_IsPinned()
     {
@@ -382,7 +500,8 @@ public sealed class WrapWithGeneratorTests
     [InlineData("[WrapWith(typeof(Log))] public partial void Place(int id); private void PlaceCore(int id) { }")]
     [InlineData("[WrapWith(typeof(Log))] public partial int Place(ref int id); private int PlaceCore(ref int id) => id;")]
     [InlineData("[WrapWith(typeof(Log))] public partial int Place(System.Span<int> ids); private int PlaceCore(System.Span<int> ids) => 1;")]
-    [InlineData("[WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task<int> PlaceAsync(int id); private System.Threading.Tasks.Task<int> PlaceCoreAsync(int id) => System.Threading.Tasks.Task.FromResult(id);")]
+    [InlineData("[WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task PlaceAsync(int id); private System.Threading.Tasks.Task PlaceCoreAsync(int id) => System.Threading.Tasks.Task.CompletedTask;")]
+    [InlineData("[WrapWith(typeof(Log))] public partial System.Threading.Tasks.ValueTask<int> PlaceAsync(int id); private System.Threading.Tasks.ValueTask<int> PlaceCoreAsync(int id) => new(id);")]
     public void IneligibleTargets_GenerateNothing(string members)
     {
         var source = Wrapper + $$"""

@@ -20,4 +20,6 @@ Complexity 13 overall; split in two.
 
 ## PR 2: `Task<T>` and `InvokeAsync` (complexity 5)
 
+Done: `Task<T>` calls `InvokeAsync`; `Task`, `ValueTask` and `ValueTask<T>` stay SSF3002 with their own messages.
+
 Async methods, `PlaceCoreAsync` naming, async wrapper tests, docs.
