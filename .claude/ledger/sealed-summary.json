@@ -33,6 +33,17 @@
       "sealed_at": "2026-11-24T15:01:27.898648+00:00",
       "sealed_by_identity": "chris@standsure.io",
       "sealed_by_commit": "2553a6d73239129f732e1f18500658a8ccb7a191"
+    },
+    "session-1795532489-docs": {
+      "branch": "docs",
+      "worktree": "/Volumes/Repos/stand-sure-functional",
+      "started_at": "2026-11-24T15:01:29.524349+00:00",
+      "agent": "unknown",
+      "chain_hash": "sha256:d98435588b0503b0a285814d47ec48c95b10e429143a4f8baf7e4ae02c639c8e",
+      "sealed": true,
+      "sealed_at": "2026-12-07T10:06:24.705771+00:00",
+      "sealed_by_identity": "chris@standsure.io",
+      "sealed_by_commit": "c4219766644d04ce0065e4dbc04afc2226dec4e2"
     }
   }
 }
