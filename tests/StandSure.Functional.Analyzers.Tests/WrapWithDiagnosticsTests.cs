@@ -1,7 +1,6 @@
 namespace StandSure.Functional.Analyzers.Tests;
 
 using System.Linq;
-using System.Threading.Tasks;
 
 using AwesomeAssertions;
 
@@ -10,10 +9,10 @@ using Microsoft.CodeAnalysis;
 using Xunit;
 
 /// <summary>
-/// SSF3001–SSF3003 report a <c>[WrapWith]</c> the generator cannot write. Each case is checked both ways: the generator
-/// writes a wrapper or the analyzer reports, never both and never neither.
+/// SSF3001–SSF3003: the generator reports a <c>[WrapWith]</c> it cannot write, at the attribute. Each case is checked
+/// both ways: a wrapper is generated or a diagnostic is reported, never both and never neither.
 /// </summary>
-public sealed class WrapWithAnalyzerTests
+public sealed class WrapWithDiagnosticsTests
 {
     private const string Header = """
                                   using System;
@@ -36,32 +35,32 @@ public sealed class WrapWithAnalyzerTests
     [InlineData("public partial struct Svc { [WrapWith(typeof(Log))] public partial int Place(int id); private int PlaceCore(int id) => id; }", "SSF3002", "[WrapWith] cannot wrap 'Place': 'Svc' is a struct")]
     [InlineData("public class Svc { [WrapWith(typeof(Log))] public int Place(int id) => id; }", "SSF3003", "[WrapWith] on 'Place' needs a partial method declaration without a body, in partial types: the method is not partial")]
     [InlineData("public class Svc { [WrapWith(typeof(Log))] public partial int Place(int id); private int PlaceCore(int id) => id; }", "SSF3003", "[WrapWith] on 'Place' needs a partial method declaration without a body, in partial types: the containing type 'Svc' is not partial")]
-    public async Task EachTarget_IsGeneratedOrReported_NeverBoth(string code, string? id, string? message)
+    public void EachTarget_IsGeneratedOrReported_NeverBoth(string code, string? id, string? message)
     {
         var source = $"{Header}\n{code}\n";
         var ct = TestContext.Current.CancellationToken;
 
-        var analyzed = await AnalyzerRun.RunAsync(new WrapWithAnalyzer(), source, ct);
         var generated = GeneratorRun.Run(source, ct);
 
         if (id is null)
         {
-            analyzed.AnalyzerDiagnostics.Should().BeEmpty();
+            generated.DriverDiagnostics.Should().BeEmpty();
             generated.Generated.Should().ContainSingle();
             generated.Problems.Should().BeEmpty();
             return;
         }
 
         generated.Generated.Should().BeEmpty();
-        var diagnostic = analyzed.AnalyzerDiagnostics.Should().ContainSingle().Subject;
+        var diagnostic = generated.DriverDiagnostics.Should().ContainSingle().Subject;
         diagnostic.Id.Should().Be(id);
         diagnostic.Severity.Should().Be(DiagnosticSeverity.Error);
         diagnostic.GetMessage().Should().Be(message);
-        diagnostic.Location.SourceTree!.GetText(ct).ToString(diagnostic.Location.SourceSpan).Should().Be("WrapWith(typeof(Log))");
+        diagnostic.Location.GetLineSpan().Path.Should().Be("Consumer.cs");
+        source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length).Should().Be("WrapWith(typeof(Log))");
     }
 
     [Fact]
-    public async Task ConsumersOwnWrapWith_IsIgnored()
+    public void ConsumersOwnWrapWith_IsIgnored()
     {
         const string source = """
                               [System.AttributeUsage(System.AttributeTargets.Method)]
@@ -69,23 +68,21 @@ public sealed class WrapWithAnalyzerTests
                               public class Svc { [WrapWith(typeof(Svc))] public int Place(int id) => id; }
                               """;
 
-        var run = await AnalyzerRun.RunAsync(new WrapWithAnalyzer(), source, TestContext.Current.CancellationToken);
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
 
-        run.AnalyzerDiagnostics.Should().BeEmpty();
+        run.DriverDiagnostics.Should().BeEmpty();
+        run.Generated.Should().BeEmpty();
     }
 
     [Theory]
     [InlineData("public partial class Svc { [WrapWith(typeof(Missing))] public partial int Place(int id); }")]
     [InlineData("public partial class Svc { [WrapWith] public partial int Place(int id); }")]
     [InlineData("public partial class Svc { [WrapWith(typeof(Log))] public partial int Place(int id")]
-    public async Task BrokenCode_NeverThrows(string code)
+    public void BrokenCode_NeverThrows(string code)
     {
-        var source = $"{Header}\n{code}\n";
-        var ct = TestContext.Current.CancellationToken;
+        // GeneratorRun.Run throws if the generator threw; a crash would also surface as CS8784/CS8785.
+        var run = GeneratorRun.Run($"{Header}\n{code}\n", TestContext.Current.CancellationToken);
 
-        var run = await AnalyzerRun.RunAsync(new WrapWithAnalyzer(), source, ct);
-        GeneratorRun.Run(source, ct).Output.GetDiagnostics(ct).Select(d => d.Id).Should().NotContain(i => i.StartsWith("CS8784") || i.StartsWith("CS8785"), "the generator must not crash");
-
-        run.AnalyzerDiagnostics.Select(d => d.Id).Should().NotContain("AD0001");
+        run.DriverDiagnostics.Select(d => d.Id).Should().NotContain(i => i == "CS8784" || i == "CS8785");
     }
 }

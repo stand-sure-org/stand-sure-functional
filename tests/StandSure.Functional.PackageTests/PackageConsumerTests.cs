@@ -177,4 +177,29 @@ public sealed class PackageConsumerTests
 
         build.ExitCode.Should().Be(0, build.Output);
     }
+
+    // Misuse in a real build, where the generator has run: the analyzer names what to fix next to the compiler's CS8795.
+    [Fact]
+    public async Task WrapWith_WithoutCore_ExplainsWhatToWrite()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Counting
+            {
+                public static TResult Invoke<TState, TResult>(TState state, System.Func<TState, TResult> next, string member) => next(state);
+            }
+
+            public partial class OrderService
+            {
+                [WrapWith(typeof(Counting))]
+                public partial int Place(int id);
+            }
+            """);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        build.ExitCode.Should().NotBe(0);
+        build.Output.Should().Contain("error SSF3001").And.Contain("'PlaceCore'").And.Contain("CS8795");
+    }
 }

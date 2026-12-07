@@ -17,11 +17,12 @@ using Microsoft.CodeAnalysis.CSharp;
 /// </summary>
 internal sealed class GeneratorRun
 {
-    private GeneratorRun(CSharpCompilation output, IReadOnlyList<string> generated, GeneratorDriver driver)
+    private GeneratorRun(CSharpCompilation output, IReadOnlyList<string> generated, GeneratorDriver driver, IReadOnlyList<Diagnostic> driverDiagnostics)
     {
         this.Output = output;
         this.Generated = generated;
         this.Driver = driver;
+        this.DriverDiagnostics = driverDiagnostics;
     }
 
     public CSharpCompilation Output { get; }
@@ -30,9 +31,15 @@ internal sealed class GeneratorRun
 
     public GeneratorDriver Driver { get; }
 
-    /// <summary>Errors and warnings in the compilation after generation (the user's code plus the generated files).</summary>
+    /// <summary>Gets what the driver reported: a generator exception arrives here (CS8784/CS8785), not in the output.</summary>
+    public IReadOnlyList<Diagnostic> DriverDiagnostics { get; }
+
+    /// <summary>
+    /// Errors and warnings from the driver (a generator crash) and from the compilation after generation (the user's
+    /// code plus the generated files).
+    /// </summary>
     public IReadOnlyList<Diagnostic> Problems =>
-        this.Output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
+        this.DriverDiagnostics.Concat(this.Output.GetDiagnostics()).Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList();
 
     public static CSharpCompilation Compile(string source, CancellationToken ct)
     {
@@ -58,9 +65,16 @@ internal sealed class GeneratorRun
             [new WrapWithGenerator().AsSourceGenerator()],
             parseOptions: (CSharpParseOptions)compilation.SyntaxTrees[0].Options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _, ct);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, ct);
         var generated = output.SyntaxTrees.Skip(compilation.SyntaxTrees.Length).Select(t => t.GetText(ct).ToString()).ToList();
-        return new GeneratorRun((CSharpCompilation)output, generated, driver);
+        var exception = driver.GetRunResult().Results.Single().Exception;
+
+        if (exception is not null)
+        {
+            throw new InvalidOperationException("The generator threw.", exception);
+        }
+
+        return new GeneratorRun((CSharpCompilation)output, generated, driver, diagnostics);
     }
 
     /// <summary>Emits the output, loads it in a collectible context and calls a static method that takes no arguments.</summary>

@@ -146,6 +146,116 @@ public sealed class WrapWithGeneratorTests
         run.Call("Probe", "Run").Should().Be("3hi|Outer.Inner.Echo,Top.Hi");
     }
 
+    // Hint names must be unique per method: two types with the same method name, and overloads.
+    [Fact]
+    public void SameNamedTargets_EachGetTheirOwnFile()
+    {
+        const string source = Wrapper + """
+
+            public partial class A
+            {
+                [WrapWith(typeof(Log))]
+                public partial int Place(int id);
+
+                [WrapWith(typeof(Log))]
+                public partial int Place(long id);
+
+                private int PlaceCore(int id) => 1;
+
+                private int PlaceCore(long id) => 1;
+            }
+
+            public partial class B
+            {
+                [WrapWith(typeof(Log))]
+                public partial int Place(int id);
+
+                private int PlaceCore(int id) => 1;
+            }
+
+            namespace Other
+            {
+                public partial class A
+                {
+                    [WrapWith(typeof(Log))]
+                    public partial int Place(int id);
+
+                    private int PlaceCore(int id) => 1;
+                }
+            }
+
+            public static partial class Tools
+            {
+                [WrapWith(typeof(Log))]
+                public static partial int Place(int id);
+
+                private static int PlaceCore(int id) => 1;
+            }
+
+            public static class Probe
+            {
+                public static int Run()
+                {
+                    Log.Calls.Clear();
+                    var sum = new A().Place(1) + new A().Place(1L) + new B().Place(1) + new Other.A().Place(1) + Tools.Place(1);
+                    return sum == 5 && Log.Calls.Count == 5 ? 1 : 0;
+                }
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Generated.Should().HaveCount(5);
+        run.Call("Probe", "Run").Should().Be(1);
+    }
+
+    // A consumer with nullable disabled: the generated file enables it, and must not warn about oblivious types.
+    [Fact]
+    public void NullableDisabledConsumer_GetsNoWarnings()
+    {
+        const string source = "#nullable disable\n" + Wrapper + """
+
+            public partial class Svc
+            {
+                [WrapWith(typeof(Log))]
+                public partial string Name(string first, object extra);
+
+                private string NameCore(string first, object extra) => first;
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+    }
+
+    // A wrapper without a matching Invoke: the user sees the compiler's error in the generated file, which names Invoke.
+    [Fact]
+    public void WrapperWithoutInvoke_FailsInTheGeneratedFile_NamingInvoke()
+    {
+        const string source = Wrapper + """
+
+            public static class NoInvoke
+            {
+            }
+
+            public partial class Svc
+            {
+                [WrapWith(typeof(NoInvoke))]
+                public partial int Count();
+
+                private int CountCore() => 1;
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        var error = run.Problems.Should().ContainSingle().Subject;
+        error.Id.Should().Be("CS0117");
+        error.GetMessage().Should().Contain("'NoInvoke' does not contain a definition for 'Invoke'");
+    }
+
     [Fact]
     public void GeneratedText_IsPinned()
     {

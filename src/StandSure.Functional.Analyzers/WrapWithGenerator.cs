@@ -13,13 +13,22 @@ using Microsoft.CodeAnalysis.Text;
 
 /// <summary>
 /// Writes the body of each <c>[WrapWith(typeof(W))]</c> partial method: <c>W.Invoke(state, static s =&gt; …Core(…), "Type.Method")</c>.
-/// Targets the shared <see cref="WrapTargetCheck"/> does not accept are skipped here and reported by the analyzer.
+/// A target <see cref="WrapTargetCheck"/> does not accept is reported instead (SSF3001–SSF3003), at the attribute.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 internal sealed class WrapWithGenerator : IIncrementalGenerator
 {
     /// <summary>The tracking name of the step that turns each attributed method into a model (tests check it is cached).</summary>
     public const string TargetsStep = "WrapWithTargets";
+
+    /// <summary>Namespace, containing types, method, type parameters and parameter types: unique per method, overloads included.</summary>
+    private static readonly SymbolDisplayFormat HintFormat = new(
+        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        memberOptions: SymbolDisplayMemberOptions.IncludeContainingType | SymbolDisplayMemberOptions.IncludeParameters,
+        parameterOptions: SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeParamsRefOut,
+        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
@@ -31,14 +40,24 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
             .ForAttributeWithMetadataName(
                 WrapTargetCheck.AttributeMetadataName,
                 static (node, _) => node is MethodDeclarationSyntax,
-                static (c, ct) => Model(c, ct))
+                static (c, ct) => Outcome(c, ct))
             .Where(static m => m is not null)
             .WithTrackingName(TargetsStep);
 
-        context.RegisterSourceOutput(targets, static (spc, model) => spc.AddSource(model!.HintName, SourceText.From(Render(model), Encoding.UTF8)));
+        context.RegisterSourceOutput(targets, static (spc, outcome) =>
+        {
+            if (outcome!.Target is { } model)
+            {
+                spc.AddSource(model.HintName, SourceText.From(Render(model), Encoding.UTF8));
+            }
+            else if (outcome.Diagnostic is { } diagnostic)
+            {
+                spc.ReportDiagnostic(diagnostic.ToDiagnostic());
+            }
+        });
     }
 
-    private static WrapTargetModel? Model(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
+    private static WrapOutcome? Outcome(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
     {
         if (context.TargetSymbol is not IMethodSymbol method || context.TargetNode is not MethodDeclarationSyntax syntax
             || context.Attributes.Length != 1)
@@ -46,13 +65,32 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
             return null;
         }
 
-        var check = WrapTargetCheck.Classify(syntax, method, context.Attributes[0]);
+        var attribute = context.Attributes[0];
+        var check = WrapTargetCheck.Classify(syntax, method, attribute);
 
-        if (check.Status != WrapTargetStatus.Eligible)
+        switch (check.Status)
         {
-            return null;
+            case WrapTargetStatus.Eligible:
+                return WrapOutcome.Generate(Model(syntax, method, check, cancellationToken));
+            case WrapTargetStatus.Invalid:
+                return null;
         }
 
+        var applied = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken) ?? syntax;
+        var location = applied.GetLocation();
+        var id = check.Status switch
+        {
+            WrapTargetStatus.MissingCore => "SSF3001",
+            WrapTargetStatus.Unsupported => "SSF3002",
+            _ => "SSF3003",
+        };
+
+        return WrapOutcome.Report(new WrapDiagnostic(
+            id, location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span, method.Name, check.Detail));
+    }
+
+    private static WrapTargetModel Model(MethodDeclarationSyntax syntax, IMethodSymbol method, WrapTargetCheck check, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         var types = new List<INamedTypeSymbol>();
@@ -193,7 +231,7 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
 
     private static string HintName(IMethodSymbol method)
     {
-        var text = method.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted));
+        var text = method.ToDisplayString(HintFormat);
         var name = new StringBuilder();
 
         foreach (var c in text)

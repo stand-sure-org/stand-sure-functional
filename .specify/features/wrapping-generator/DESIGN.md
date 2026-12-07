@@ -1,9 +1,9 @@
 # Design: `[WrapWith]`, compile-time method wrapping
 
-**Version:** 1.1
+**Version:** 1.2
 **Date:** 2026-12-07
 **Changes:** 1.0 first version (owner: continuous, user-supplied wrappers). 1.1 equatable models, honest
-severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap).
+severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap). 1.2 SSF3xxx reported by the generator; unique hint names.
 
 ## What the user writes
 
@@ -102,9 +102,12 @@ method, or on a classic `partial void Foo();`, which compiles with no implementa
 is the point. Where the compiler also fails (CS8795 for an accessible partial method with no implementation), the
 diagnostic says why.
 
-The generator and the analyzer decide eligibility with one shared function, so a target is either generated or
-reported, never both and never neither. The analyzer reports; the generator only skips (its models carry no
-`Location`).
+**The generator reports them, not an analyzer.** CS8795 (and CS0751, a partial member in a non-partial type) are
+declaration errors, and the compiler runs no analyzers once declarations have errors, so an analyzer's explanation
+never reached the build output (the package test caught this). The generator runs before compilation. Its pipeline
+yields one outcome per attributed method, a file or a diagnostic, so a target is generated or reported, never both
+and never neither. The diagnostic travels as plain values (file path, span, line span, arguments) and becomes a
+`Location` only when reported, the pattern the .NET `[LoggerMessage]` generator uses, so the model stays equatable.
 
 | ID | When |
 |---|---|
@@ -113,7 +116,12 @@ reported, never both and never neither. The analyzer reports; the generator only
 | SSF3003 | The method is not `partial`, has a body, or a containing type is not `partial` |
 
 A wrapper that lacks a matching `Invoke`/`InvokeAsync` surfaces as an ordinary compiler error in the generated file
-(CS0117/CS0411). v1 does not add a diagnostic for it; the test suite pins the message the user sees.
+(CS0117 "'W' does not contain a definition for 'Invoke'", or CS0411). v1 does not add a diagnostic for it;
+`WrapperWithoutInvoke_FailsInTheGeneratedFile_NamingInvoke` pins what the user sees.
+
+Each generated file's hint name is the method's namespace, containing types, name and parameter types, so same-named
+methods in different types and overloads never collide (a duplicate hint name would make the generator throw and
+drop every wrapper in the project).
 
 ## Where it lives
 
