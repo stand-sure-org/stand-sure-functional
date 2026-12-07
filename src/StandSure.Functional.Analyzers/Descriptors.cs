@@ -78,7 +78,7 @@ internal static class Descriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Supported: non-void methods of partial classes and records, with parameters passed by value. Not supported: void, "
-                     + "tasks, by-reference parameters or returns, ref structs, structs, extension methods.",
+                     + "tasks, by-reference parameters or returns, ref structs, pointers, structs, extension methods.",
         helpLinkUri: HelpBase + "SSF3002.md");
 
     /// <summary>SSF3003 (Error): <c>[WrapWith]</c> on a method that is not a body-less partial declaration in partial types.</summary>
@@ -90,6 +90,6 @@ internal static class Descriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "The generator supplies the method's body, so the attributed method must be a partial declaration without one, "
-                     + "and every containing type must be partial.",
+                     + "with no implementation written by hand, and every containing type must be partial.",
         helpLinkUri: HelpBase + "SSF3003.md");
 }

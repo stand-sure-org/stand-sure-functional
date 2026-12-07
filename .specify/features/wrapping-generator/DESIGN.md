@@ -1,9 +1,9 @@
 # Design: `[WrapWith]`, compile-time method wrapping
 
-**Version:** 1.2
+**Version:** 1.3
 **Date:** 2026-12-07
 **Changes:** 1.0 first version (owner: continuous, user-supplied wrappers). 1.1 equatable models, honest
-severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap). 1.2 SSF3xxx reported by the generator; unique hint names.
+severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap). 1.2 SSF3xxx reported by the generator; unique hint names. 1.3 review fixes: case-safe hint names, `@` escaping, pointers, hand-written implementations.
 
 ## What the user writes
 
@@ -80,7 +80,7 @@ Supported:
 - Return type `T` (any non-void, non-ref type); `Task<T>` through `InvokeAsync` (PR 2).
 
 Not supported in v1 (reported, see below): `void` (including classic `partial void`), `Task`, `ValueTask`/`ValueTask<T>`,
-`ref`/`out`/`in`/`scoped` parameters, `ref struct` parameters (`Span<T>` cannot go in a tuple), `ref` returns, methods on
+`ref`/`out`/`in`/`scoped` parameters, `ref struct` parameters (`Span<T>` cannot go in a tuple), `ref` returns, pointers, methods on
 structs (the tuple would copy `this`), extension methods and extension blocks.
 
 ### Copying the signature
@@ -113,15 +113,15 @@ and never neither. The diagnostic travels as plain values (file path, span, line
 |---|---|
 | SSF3001 | No body method named by the rule above with the same parameter types and return type |
 | SSF3002 | The shape is not supported in v1 (the message names which part) |
-| SSF3003 | The method is not `partial`, has a body, or a containing type is not `partial` |
+| SSF3003 | The method is not `partial`, has a body or a hand-written implementation, or a containing type is not `partial` |
 
 A wrapper that lacks a matching `Invoke`/`InvokeAsync` surfaces as an ordinary compiler error in the generated file
 (CS0117 "'W' does not contain a definition for 'Invoke'", or CS0411). v1 does not add a diagnostic for it;
 `WrapperWithoutInvoke_FailsInTheGeneratedFile_NamingInvoke` pins what the user sees.
 
-Each generated file's hint name is the method's namespace, containing types, name and parameter types, so same-named
-methods in different types and overloads never collide (a duplicate hint name would make the generator throw and
-drop every wrapper in the project).
+Each generated file's hint name is the method's namespace, containing types, name and parameter types, plus a
+case-sensitive FNV-1a hash of that text. Roslyn compares hint names ignoring case, so `Place` and `place` would
+otherwise collide; a duplicate hint name makes the generator throw and drops every wrapper in the project.
 
 ## Where it lives
 

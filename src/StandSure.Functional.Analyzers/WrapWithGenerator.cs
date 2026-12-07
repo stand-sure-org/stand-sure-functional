@@ -2,6 +2,7 @@ namespace StandSure.Functional.Analyzers;
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -100,8 +101,8 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
             types.Insert(0, type);
         }
 
-        var headers = types.Select(t => $"partial {(t.IsRecord ? "record" : "class")} {t.Name}{TypeParameters(t.TypeParameters)}").ToImmutableArray();
-        var ns = method.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() : null;
+        var headers = types.Select(t => $"partial {(t.IsRecord ? "record" : "class")} {Escape(t.Name)}{TypeParameters(t.TypeParameters)}").ToImmutableArray();
+        var ns = method.ContainingNamespace is { IsGlobalNamespace: false } n ? string.Join(".", n.ToDisplayString().Split('.').Select(Escape)) : null;
         var member = string.Join(".", types.Select(t => t.Name)) + "." + method.Name;
 
         return new WrapTargetModel(
@@ -193,7 +194,7 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
     private static void Line(StringBuilder text, int indent, string line) => text.Append(' ', indent * 4).Append(line).Append('\n');
 
     private static string TypeParameters(ImmutableArray<ITypeParameterSymbol> parameters) =>
-        parameters.IsEmpty ? string.Empty : "<" + string.Join(", ", parameters.Select(p => p.Name)) + ">";
+        parameters.IsEmpty ? string.Empty : "<" + string.Join(", ", parameters.Select(p => Escape(p.Name))) + ">";
 
     private static string Constraint(ITypeParameterSymbol parameter)
     {
@@ -223,7 +224,7 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
             parts.Add("new()");
         }
 
-        return parts.Count == 0 ? string.Empty : $" where {parameter.Name} : {string.Join(", ", parts)}";
+        return parts.Count == 0 ? string.Empty : $" where {Escape(parameter.Name)} : {string.Join(", ", parts)}";
     }
 
     private static string Escape(string name) =>
@@ -239,6 +240,21 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
             name.Append(char.IsLetterOrDigit(c) || c == '.' ? c : '_');
         }
 
-        return name.Append(".WrapWith.g.cs").ToString();
+        // Roslyn compares hint names ignoring case, and the mapping above can merge names (int? and int* both give
+        // int_): a case-sensitive hash of the exact text keeps every file distinct.
+        return name.Append('.').Append(Fnv1a(text).ToString("x8", CultureInfo.InvariantCulture)).Append(".WrapWith.g.cs").ToString();
+    }
+
+    /// <summary>32-bit FNV-1a over the UTF-16 code units: stable across runs and processes, unlike string.GetHashCode.</summary>
+    private static uint Fnv1a(string text)
+    {
+        var hash = 2166136261u;
+
+        foreach (var c in text)
+        {
+            hash = unchecked((hash ^ c) * 16777619u);
+        }
+
+        return hash;
     }
 }

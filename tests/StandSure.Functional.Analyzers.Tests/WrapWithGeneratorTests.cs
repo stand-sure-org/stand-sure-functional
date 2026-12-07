@@ -76,6 +76,8 @@ public sealed class WrapWithGeneratorTests
     [InlineData("public partial T First<T>(T[] xs) where T : notnull, System.IComparable<T>; private T FirstCore<T>(T[] xs) where T : notnull, System.IComparable<T> => xs[0];", "new Svc().First(new[] { 1 })")]
     [InlineData("public partial T Make<T>() where T : class, new(); private T MakeCore<T>() where T : class, new() => new T(); public partial int Val<TV>(TV v) where TV : unmanaged; private int ValCore<TV>(TV v) where TV : unmanaged => 1;", "new Svc().Val(1)")]
     [InlineData("public virtual partial int Virt(); private int VirtCore() => 1;", "new Svc().Virt()")]
+    [InlineData("public partial T Echo<T>(T x); private T EchoCore<T>(T x) => x;", "new Svc().Echo(1)")]
+    [InlineData("public partial T? Maybe<T>(T? x) where T : class; private T? MaybeCore<T>(T? x) where T : class => x; public partial int One(); private int OneCore() => 1;", "new Svc().One()")]
     public void Shapes_CompileWarningFree_AndCallTheWrapper(string members, string call)
     {
         var source = Wrapper + $$"""
@@ -210,6 +212,83 @@ public sealed class WrapWithGeneratorTests
         run.Call("Probe", "Run").Should().Be(1);
     }
 
+    // Hint names are compared ignoring case, so names that differ only in case must still get distinct files.
+    [Fact]
+    public void NamesDifferingOnlyInCase_EachGetTheirOwnFile()
+    {
+        const string source = Wrapper + """
+
+            namespace Shop
+            {
+                public partial class Order
+                {
+                    [WrapWith(typeof(Log))]
+                    public partial int Place(int id);
+
+                    [WrapWith(typeof(Log))]
+                    public partial int place(int id);
+
+                    private int PlaceCore(int id) => 1;
+
+                    private int placeCore(int id) => 1;
+                }
+
+                public partial class order
+                {
+                    [WrapWith(typeof(Log))]
+                    public partial int Place(int id);
+
+                    private int PlaceCore(int id) => 1;
+                }
+            }
+
+            public static class Probe
+            {
+                public static int Run() => new Shop.Order().Place(1) + new Shop.Order().place(1) + new Shop.order().Place(1) == 3 ? 1 : 0;
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Generated.Should().HaveCount(3);
+        run.Call("Probe", "Run").Should().Be(1);
+    }
+
+    // Keyword names escaped with @ in the namespace, the containing type and a type parameter.
+    [Fact]
+    public void KeywordNames_AreEscaped()
+    {
+        const string source = Wrapper + """
+
+            namespace My.@default
+            {
+                public partial class @event
+                {
+                    [WrapWith(typeof(Log))]
+                    public partial int Place();
+
+                    [WrapWith(typeof(Log))]
+                    public partial @class Echo<@class>(@class x);
+
+                    private int PlaceCore() => 1;
+
+                    private @class EchoCore<@class>(@class x) => x;
+                }
+            }
+
+            public static class Probe
+            {
+                public static int Run() => new My.@default.@event().Place() + new My.@default.@event().Echo(1) == 2 ? 1 : 0;
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Call("Probe", "Run").Should().Be(1);
+    }
+
     // A consumer with nullable disabled: the generated file enables it, and must not warn about oblivious types.
     [Fact]
     public void NullableDisabledConsumer_GetsNoWarnings()
@@ -221,7 +300,12 @@ public sealed class WrapWithGeneratorTests
                 [WrapWith(typeof(Log))]
                 public partial string Name(string first, object extra);
 
+                [WrapWith(typeof(Log))]
+                public partial T Echo<T>(T x);
+
                 private string NameCore(string first, object extra) => first;
+
+                private T EchoCore<T>(T x) => x;
             }
             """;
 

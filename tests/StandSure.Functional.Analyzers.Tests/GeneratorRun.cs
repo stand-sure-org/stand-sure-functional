@@ -54,7 +54,7 @@ internal sealed class GeneratorRun
             "Consumer",
             [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), "Consumer.cs", cancellationToken: ct)],
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
     }
 
     public static GeneratorRun Run(string source, CancellationToken ct) => Run(Compile(source, ct), ct);

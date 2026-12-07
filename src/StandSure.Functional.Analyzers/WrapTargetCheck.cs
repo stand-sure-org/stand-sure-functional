@@ -1,5 +1,6 @@
 namespace StandSure.Functional.Analyzers;
 
+using System.Collections.Immutable;
 using System.Linq;
 
 using Microsoft.CodeAnalysis;
@@ -7,8 +8,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 /// <summary>
-/// The one eligibility check for <c>[WrapWith]</c>, shared by the generator (which writes eligible targets) and the
-/// analyzer (which reports the rest), so a target is always one or the other.
+/// The one eligibility check for <c>[WrapWith]</c>: the generator writes eligible targets and reports the rest
+/// (SSF3001–SSF3003), so a target is always one or the other.
 /// </summary>
 internal sealed class WrapTargetCheck
 {
@@ -45,7 +46,7 @@ internal sealed class WrapTargetCheck
             return new WrapTargetCheck(WrapTargetStatus.Invalid, string.Empty, null, null);
         }
 
-        var notPartial = NotPartial(syntax);
+        var notPartial = NotPartial(syntax, method);
 
         if (notPartial is not null)
         {
@@ -67,7 +68,7 @@ internal sealed class WrapTargetCheck
             : new WrapTargetCheck(WrapTargetStatus.Eligible, coreName, wrapper, core);
     }
 
-    private static string? NotPartial(MethodDeclarationSyntax syntax)
+    private static string? NotPartial(MethodDeclarationSyntax syntax, IMethodSymbol method)
     {
         if (!syntax.Modifiers.Any(SyntaxKind.PartialKeyword))
         {
@@ -77,6 +78,12 @@ internal sealed class WrapTargetCheck
         if (syntax.Body is not null || syntax.ExpressionBody is not null)
         {
             return "the method has a body";
+        }
+
+        // The generator's input never contains its own output, so an implementation here was written by the user.
+        if (method.PartialImplementationPart is not null)
+        {
+            return "the method already has an implementation";
         }
 
         foreach (var type in syntax.Ancestors().OfType<TypeDeclarationSyntax>())
@@ -120,6 +127,11 @@ internal sealed class WrapTargetCheck
             return "it returns a ref struct";
         }
 
+        if (IsPointer(method.ReturnType))
+        {
+            return "it returns a pointer";
+        }
+
         if (method.ReturnType.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks"
             && method.ReturnType.Name is "Task" or "ValueTask")
         {
@@ -147,10 +159,18 @@ internal sealed class WrapTargetCheck
             {
                 return $"parameter '{parameter.Name}' is a ref struct";
             }
+
+            if (IsPointer(parameter.Type))
+            {
+                return $"parameter '{parameter.Name}' is a pointer";
+            }
         }
 
         return null;
     }
+
+    /// <summary>Pointers cannot be type arguments, so they cannot travel in the state tuple (CS0306).</summary>
+    private static bool IsPointer(ITypeSymbol type) => type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer;
 
     /// <summary>Same static-ness, type-parameter count, parameter types (with nullability) and return type.</summary>
     private static bool Matches(IMethodSymbol method, IMethodSymbol core)
@@ -161,7 +181,21 @@ internal sealed class WrapTargetCheck
             return false;
         }
 
-        var constructed = core.IsGenericMethod ? core.Construct(method.TypeParameters.Cast<ITypeSymbol>().ToArray()) : core;
+        if (!core.IsGenericMethod)
+        {
+            return SameSignature(method, core);
+        }
+
+        // Substituting a bare type parameter drops the annotation a nullable-enabled declaration gives it (an
+        // unconstrained T is NotAnnotated there, None in a disabled context), so try both.
+        var arguments = method.TypeParameters.CastArray<ITypeSymbol>();
+        var annotations = (NullableAnnotation[])[NullableAnnotation.NotAnnotated, NullableAnnotation.None];
+
+        return annotations.Any(a => SameSignature(method, core.Construct(arguments, arguments.Select(_ => a).ToImmutableArray())));
+    }
+
+    private static bool SameSignature(IMethodSymbol method, IMethodSymbol constructed)
+    {
         var comparer = SymbolEqualityComparer.IncludeNullability;
 
         if (!comparer.Equals(constructed.ReturnType, method.ReturnType))
