@@ -347,6 +347,7 @@ compiler's own CS0619 with no ID, because it should never be suppressed.
 |---|---|---|
 | `SSF0001` | `Unit.Default`: use `Unit.Value` | Warning |
 | `SSF1001` | An `Error` matched against an exception type: use `Error.Exception` (analyzer, companion to CS8121/CS0184) | Warning |
+| `SSF1002` | `result.Error` / `result.Failure` on `Result<T>`: use `TryGetValue`, `Deconstruct` or `Match` (analyzer, companion to CS1061) | Warning |
 
 #### Side-effect forms (v1.6, issue #8)
 
