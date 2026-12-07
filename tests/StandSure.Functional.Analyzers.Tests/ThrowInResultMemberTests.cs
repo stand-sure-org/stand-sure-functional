@@ -40,6 +40,8 @@ public sealed class ThrowInResultMemberTests
     [InlineData("'Load'", "public static Result<int> Load(int id) { throw new InvalidOperationException(); }", "Unexpected")]
     [InlineData("'LoadAsync'", "public static async Task<Result<int>> LoadAsync(int id) { await Task.Yield(); throw new OrderRejectedException(\"x\"); }", "Unexpected")]
     [InlineData("'Load'", "public static Result<int> Load(int id) { var e = new OrderRejectedException(\"x\"); throw e; }", "Unexpected")]
+    [InlineData("'Load'", "public static Result<int> Load(int id) { throw new DirectoryNotFoundException(); }", "NotFound")]
+    [InlineData("'Load'", "public static Result<int> Load(int id) { try { return id; } catch (OperationCanceledException) { throw new TimeoutException(); } }", "Unavailable")]
     [InlineData("The lambda", "public static int Load() { Func<Result<int>> f = () => throw new OrderRejectedException(\"x\"); return 1; }", "Unexpected")]
     public async Task Throw_InResultMember_Suggests(string member, string code, string kind)
     {
@@ -65,6 +67,7 @@ public sealed class ThrowInResultMemberTests
     [InlineData("public static int Load() { throw new OrderRejectedException(\"x\"); }")]
     [InlineData("public static Result<int> Load() { Func<int> f = () => throw new OrderRejectedException(\"x\"); return 1; }")]
     [InlineData("public static Option<int> Load() { throw new OrderRejectedException(\"x\"); }")]
+    [InlineData("public static Result<int> X { get; } = Parse() ?? throw new FormatException(); private static Result<int>? Parse() => null;")]
     public async Task OtherThrows_DoNotSuggest(string code)
     {
         var run = await AnalyzerRun.RunAsync(new ThrowInResultMemberAnalyzer(), $"{Header}\n{code}\n}}", TestContext.Current.CancellationToken);

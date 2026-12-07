@@ -1,7 +1,6 @@
 namespace StandSure.Functional.Analyzers;
 
 using System.Collections.Immutable;
-using System.Linq;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -29,27 +28,27 @@ internal sealed class TryCatchInResultMemberAnalyzer : DiagnosticAnalyzer
 
     private static void Start(CompilationStartAnalysisContext context)
     {
-        var result = context.Compilation.GetTypeByMetadataName("StandSure.Functional.Result`1");
+        var types = KnownTypes.Create(context.Compilation);
 
-        if (result is null)
+        if (types is null)
         {
             return;
         }
 
-        context.RegisterSyntaxNodeAction(c => Analyze(c, result), SyntaxKind.TryStatement);
+        context.RegisterSyntaxNodeAction(c => Analyze(c, types), SyntaxKind.TryStatement);
     }
 
-    private static void Analyze(SyntaxNodeAnalysisContext context, INamedTypeSymbol result)
+    private static void Analyze(SyntaxNodeAnalysisContext context, KnownTypes types)
     {
         var node = (TryStatementSyntax)context.Node;
 
-        if (node.Catches.Count == 0 || node.Catches.All(c => CatchesCancellation(c, context)))
+        if (!ResultMembers.HasNonCancellationCatch(node, context.SemanticModel, types, context.CancellationToken))
         {
             return;
         }
 
         var function = ResultMembers.EnclosingFunction(node);
-        var name = function is null ? null : ResultMembers.ResultReturningName(function, context.SemanticModel, result, context.CancellationToken);
+        var name = function is null ? null : ResultMembers.ResultReturningName(function, context.SemanticModel, types, context.CancellationToken);
 
         if (name is null)
         {
@@ -59,7 +58,4 @@ internal sealed class TryCatchInResultMemberAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.TryCatchInResultMember, node.TryKeyword.GetLocation(), name));
     }
 
-    private static bool CatchesCancellation(CatchClauseSyntax clause, SyntaxNodeAnalysisContext context) =>
-        clause.Declaration is { Type: { } type }
-        && ResultMembers.DerivesFrom(context.SemanticModel.GetTypeInfo(type, context.CancellationToken).Type, "System.OperationCanceledException");
 }

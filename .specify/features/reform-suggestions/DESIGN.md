@@ -48,8 +48,9 @@ compile each form shown.
 - the `OperationCanceledException` family;
 - `System.Diagnostics.UnreachableException` (an assertion, like a guard).
 
-**Skipped:** a bare `throw;`, and any `throw` inside a `catch` clause of the same member. SSF2001 already reports that
-`try`, and one suggestion per site is enough.
+**Skipped:** a bare `throw;`; any `throw` inside a `catch` of a `try` that SSF2001 reports (one suggestion per site is
+enough; a `throw` in a cancellation-only `catch` is still reported); and property or field initializers, which run in
+the constructor, not in the member.
 
 **Message:** `{0} returns a Result; return a failure instead of throwing: return Error.{1}("code", message)`, where
 `{1}` maps the exception type: `KeyNotFoundException`/`FileNotFoundException` → `NotFound`, `UnauthorizedAccessException`
