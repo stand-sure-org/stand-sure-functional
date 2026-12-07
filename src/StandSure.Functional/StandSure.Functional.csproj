@@ -58,7 +58,7 @@
     Escape keeps the summary's semicolons from being split into separate lines by WriteLinesToFile.
   -->
   <PropertyGroup>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);GenerateAgentSkill</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);GenerateAgentSkill;PackAgentAnalyzer</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
   <Target Name="GenerateAgentSkill" Condition=" '$(TargetFramework)' == 'net11.0' ">
@@ -73,6 +73,30 @@ $([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../docs/llm-api-s
 
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(AgentSkillFile)" PackagePath="skills/stand-sure-functional/" />
+    </ItemGroup>
+  </Target>
+
+<!--
+    SSF1xxx analyzer for coding agents (.specify/features/agent-analyzer), bundled in this package (owner, 2026-12-07).
+    The ProjectReference is for build order only: no assembly reference, and PrivateAssets keeps it out of the nuspec's
+    dependencies. The dll goes in once, from the net11.0 pass, at analyzers/dotnet/cs/ where the compiler loads it.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../StandSure.Functional.Analyzers/StandSure.Functional.Analyzers.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="PackAgentAnalyzer" Condition=" '$(TargetFramework)' == 'net11.0' ">
+    <MSBuild Projects="../StandSure.Functional.Analyzers/StandSure.Functional.Analyzers.csproj"
+             Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework">
+      <Output TaskParameter="TargetOutputs" ItemName="AgentAnalyzerAssembly" />
+    </MSBuild>
+
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(AgentAnalyzerAssembly)" PackagePath="analyzers/dotnet/cs/" />
     </ItemGroup>
   </Target>
 

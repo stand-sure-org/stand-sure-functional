@@ -1,7 +1,7 @@
 # Design: Functional Core + Model-Usage Harness
 
-**Version:** 1.9 (with-skill harness condition)
-**Date:** 2026-12-06
+**Version:** 1.10 (Analyzer bundled in the core package)
+**Date:** 2026-12-07
 **Changes:** v1.1 settled harness execution, baseline authority, wire format, telemetry
 firing points, run mode. v1.2: no budget cap (5 runs per cell), Gemini via
 `GEMINI_API_KEY`, local models pulled fresh, baseline authority confirmed by owner.
@@ -15,6 +15,8 @@ v1.6: side-effect forms (`Match` with actions, parameterless `Bind` on `Result<U
 v1.7: diagnostic ID ranges, and `Unit.Default` as a deprecated alias (§`Unit`, "Diagnostic IDs").
 v1.8: a null `MapError`/`TapError` delegate keeps the original failure (§"Null delegates"; issue #41).
 v1.9: a third harness condition, with-skill: does a model find and use the packaged agent skill (§4, "Two conditions").
+v1.10: SSF1xxx rules ship in the core package, not a separate analyzer package (§`Unit`, "Diagnostic IDs"; owner,
+2026-12-07; design in `.specify/features/agent-analyzer/`).
 See `DECISION.md` for the why and the scope table.
 
 Items marked **[builder's call]** were proposed by Claude during design and not
@@ -339,11 +341,12 @@ compiler's own CS0619 with no ID, because it should never be suppressed.
 | Range | Use |
 |---|---|
 | `SSF0001`–`SSF0999` | Attribute diagnostics in the core package |
-| `SSF1000`+ | Rules from the analyzer package (DECISION sequencing step 3) |
+| `SSF1000`+ | Analyzer rules, bundled in the core package under `analyzers/dotnet/cs/` (v1.10; `.specify/features/agent-analyzer/`) |
 
 | ID | Member | Severity |
 |---|---|---|
 | `SSF0001` | `Unit.Default`: use `Unit.Value` | Warning |
+| `SSF1001` | An `Error` matched against an exception type: use `Error.Exception` (analyzer, companion to CS8121/CS0184) | Warning |
 
 #### Side-effect forms (v1.6, issue #8)
 
