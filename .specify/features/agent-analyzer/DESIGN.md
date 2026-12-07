@@ -109,8 +109,9 @@ Re-checked against the library on 2026-12-07. The CS1061/CS0117 guesses on libra
 `result.Value` is not covered. It binds (the untyped union payload, `object?`), so flagging it would break the companion
 rule. That belongs to an opt-in SSF2xxx rule, if anywhere.
 
-**Fires on:** a simple member access named `Error` or `Failure` whose receiver is a `Result<T>` (by original definition),
-when the member does not bind. If it binds, for example through a consumer's extension member, there is no CS1061.
+**Fires on:** a simple member access named `Error` or `Failure` whose receiver is a `Result<T>` value (by original
+definition), when the member does not bind. A receiver that names the type (`Result<int>.Failure(e)`, CS0117) is a
+static-factory guess, not a read, and is skipped. If it binds, for example through a consumer's extension member, there is no CS1061.
 
 **Message:** `Result<T> has no '{0}' member; read the failure with '{1}.TryGetValue(out Error? error)' (true when it failed),
 'var (value, error) = {1}' or '{1}.Match(onFailure: error => ..., onSuccess: value => ...)'`. This is a menu rather than a

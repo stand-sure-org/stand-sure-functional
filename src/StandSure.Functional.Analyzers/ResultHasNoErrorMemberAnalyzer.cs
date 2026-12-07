@@ -52,6 +52,13 @@ internal sealed class ResultHasNoErrorMemberAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        // `Result<int>.Failure(e)` names the type, not a value: that is a static-factory guess (CS0117), and the
+        // instance hint would not compile there.
+        if (context.SemanticModel.GetSymbolInfo(receiver, context.CancellationToken).Symbol is ITypeSymbol)
+        {
+            return;
+        }
+
         var receiverType = context.SemanticModel.GetTypeInfo(receiver, context.CancellationToken).Type;
 
         if (receiverType is null || !SymbolEqualityComparer.Default.Equals(receiverType.OriginalDefinition, result))

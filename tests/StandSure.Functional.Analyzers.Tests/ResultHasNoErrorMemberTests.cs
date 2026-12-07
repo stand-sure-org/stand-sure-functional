@@ -57,6 +57,8 @@ public sealed class ResultHasNoErrorMemberTests
     [InlineData("public static bool F(Result<Contact> result) => result.IsFailure;")]
     [InlineData("public static bool F(Result<Contact> result) => result.TryGetValue(out Error? error) && error.Code == \"x\";")]
     [InlineData("public static Contact? F(Result<Contact> result) => result.Missing;")]
+    [InlineData("public static Result<int> F(Error e) => Result<int>.Failure(e);")]
+    [InlineData("public static object F() => Result<Contact>.Error;")]
     [InlineData("public sealed class Holder { public Error? Error { get; init; } } public static Error? F(Holder h) => h.Error;")]
     public async Task OtherMembers_DoNotFire(string member)
     {
