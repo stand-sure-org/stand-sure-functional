@@ -214,6 +214,13 @@ namespace StandSure.Functional
         public static bool operator !=(StandSure.Functional.Unit left, StandSure.Functional.Unit right) { }
         public static bool operator ==(StandSure.Functional.Unit left, StandSure.Functional.Unit right) { }
     }
+    [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple=false, Inherited=false)]
+    [System.Diagnostics.Conditional("STANDSURE_FUNCTIONAL_WRAPWITH")]
+    public sealed class WrapWithAttribute : System.Attribute
+    {
+        public WrapWithAttribute(System.Type wrapper) { }
+        public System.Type Wrapper { get; }
+    }
 }
 namespace StandSure.Functional.Json
 {

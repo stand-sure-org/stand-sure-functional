@@ -56,4 +56,40 @@ internal static class Descriptors
         description: "A member that returns Result<T> reports expected failures as values; an Error converts to the Result. Argument "
                      + "guards, cancellation and UnreachableException are not flagged.",
         helpLinkUri: HelpBase + "SSF2002.md");
+
+    /// <summary>SSF3001 (Error): <c>[WrapWith]</c> without a matching <c>&lt;Name&gt;Core</c> body method.</summary>
+    public static readonly DiagnosticDescriptor WrapWithMissingCore = new(
+        id: "SSF3001",
+        title: "[WrapWith] needs a body method named <Name>Core",
+        messageFormat: "[WrapWith] on '{0}' needs its body in a method named '{1}' with the same parameters and return type",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generator writes the partial method's body as a call to the wrapper around <Name>Core (Core goes before a "
+                     + "trailing Async). That method must have the same static-ness, type parameters, parameter types and return type.",
+        helpLinkUri: HelpBase + "SSF3001.md");
+
+    /// <summary>SSF3002 (Error): <c>[WrapWith]</c> on a shape the generator does not support.</summary>
+    public static readonly DiagnosticDescriptor WrapWithUnsupported = new(
+        id: "SSF3002",
+        title: "[WrapWith] cannot wrap this method",
+        messageFormat: "[WrapWith] cannot wrap '{0}': {1}",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Supported: non-void methods of partial classes and records, with parameters passed by value. Not supported: void, "
+                     + "tasks, by-reference parameters or returns, ref structs, pointers, structs, extension methods.",
+        helpLinkUri: HelpBase + "SSF3002.md");
+
+    /// <summary>SSF3003 (Error): <c>[WrapWith]</c> on a method that is not a body-less partial declaration in partial types.</summary>
+    public static readonly DiagnosticDescriptor WrapWithNotPartial = new(
+        id: "SSF3003",
+        title: "[WrapWith] needs a partial method declaration",
+        messageFormat: "[WrapWith] on '{0}' needs a partial method declaration without a body, in partial types: {1}",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generator supplies the method's body, so the attributed method must be a partial declaration without one, "
+                     + "with no implementation written by hand, and every containing type must be partial.",
+        helpLinkUri: HelpBase + "SSF3003.md");
 }

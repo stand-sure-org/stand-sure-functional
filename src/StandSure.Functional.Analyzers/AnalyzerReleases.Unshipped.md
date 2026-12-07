@@ -9,3 +9,6 @@ SSF1001 | Usage | Warning | ErrorMatchedAgainstExceptionAnalyzer
 SSF1002 | Usage | Warning | ResultHasNoErrorMemberAnalyzer
 SSF2001 | StandSureFunctional.Suggestions | Info | TryCatchInResultMemberAnalyzer
 SSF2002 | StandSureFunctional.Suggestions | Info | ThrowInResultMemberAnalyzer
+SSF3001 | Usage | Error | WrapWithGenerator
+SSF3002 | Usage | Error | WrapWithGenerator
+SSF3003 | Usage | Error | WrapWithGenerator
