@@ -57,5 +57,4 @@ internal sealed class TryCatchInResultMemberAnalyzer : DiagnosticAnalyzer
 
         context.ReportDiagnostic(Diagnostic.Create(Descriptors.TryCatchInResultMember, node.TryKeyword.GetLocation(), name));
     }
-
 }

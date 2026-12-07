@@ -2,13 +2,11 @@ namespace StandSure.Functional.Tests;
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 using AwesomeAssertions;
 
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 using Xunit;
 
@@ -64,22 +62,6 @@ public sealed class SummaryTryExamplesTests
             .Should().BeEmpty();
     }
 
-    private static IReadOnlyList<Diagnostic> Compile(string body)
-    {
-        var tpa = (string)(AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty);
-
-        var references = tpa
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Append(typeof(Result<>).Assembly.Location)
-            .Distinct(StringComparer.Ordinal)
-            .Select(path => MetadataReference.CreateFromFile(path));
-
-        var compilation = CSharpCompilation.Create(
-            "SummaryTryProbe",
-            [CSharpSyntaxTree.ParseText($"{Header}\n{body}\n}}", new CSharpParseOptions(LanguageVersion.Preview))],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-
-        return compilation.GetDiagnostics();
-    }
+    private static IReadOnlyList<Diagnostic> Compile(string body) =>
+        CompileProbe.Create($"{Header}\n{body}\n}}").GetDiagnostics();
 }
