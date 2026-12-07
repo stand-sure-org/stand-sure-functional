@@ -2,6 +2,7 @@
 
 Implicit usings may be off: write `using StandSure.Functional;` and a `using` for every other namespace you use (`System`, `System.Collections.Generic`, `System.Linq`, `System.Threading`, `System.Threading.Tasks`). The NuGet package also adds `StandSure.Functional` as a global using, so the explicit one is harmless. No library method throws for an expected failure (malformed JSON still throws `JsonException`).
 Expected failures are values: `Result<T>` holds an `Error` or a `T`; `Option<T>` holds `None` or a `T`.
+Use a C# language server (LSP) when you have one: hover shows inferred types such as `Result<T?>`, and its diagnostics include the package's `SSF2xxx` suggestions (Info), which `dotnet build` does not print.
 
 - `Result<T>`: `IsSuccess`, `IsFailure`, `Match`, `Map`, `Bind`, `MapError`, `Ensure(predicate, v => error)`, `Tap`, `TapError`, `GetValueOrDefault(fallback)`, `Deconstruct`, `TryGetValue`.
   Create with `Result.Success(value)` or `Result.Failure<T>(error)`, or just return a `T` or an `Error` (also from an `async` method returning `Task<Result<T>>`). `Result.Success()` gives `Result<Unit>`, the "void" result.
@@ -9,7 +10,7 @@ Expected failures are values: `Result<T>` holds an `Error` or a `T`; `Option<T>`
   One factory per kind: `Error.Validation(code, message)`, `Error.NotFound(code, message)`, ...; `Error.Validation(code, message, errors)` groups several; `Error.FromException(ex)`. `error.Wrap(code, message)` adds context (same `Kind`, old error becomes `Inner`); `error.Is(code)` searches the `Inner` chain.
   Building an `Error` records a failure: give `Ensure`, `EnsureAsync` and `ToResult` a factory (`v => Error.X(...)`), which runs only on failure.
 - `Option<T>`: `Option.Some(x)`, `Option<T>.None`, or a `T` directly. `IsSome`, `IsNone`, `Match`, `Map`, `Bind`, `Filter`, `GetValueOrDefault(fallback)`, `ToResult(ifNone)` (`ifNone`: `() => Error.NotFound(...)`).
-- `Try.Run(() => ...)` and `Try.RunAsync(ct => ..., ct)` turn exceptions into failures of kind `Unexpected`.
+- `Try.Run(() => ...)` and `Try.RunAsync(ct => ..., ct)` turn exceptions into failures of kind `Unexpected`. For a reference type they return `Result<T?>`: end the chain with `!` when the call cannot return `null` (else CS8619), or `Bind` a null check when it can.
 - On `Task<Result<T>>` only (from a `Result<T>`, use `Task.FromResult(result)`): `MapAsync`, `BindAsync`, `EnsureAsync`, `MatchAsync`, `MapErrorAsync`, `TapAsync`, `TapErrorAsync` (each takes a plain or an async lambda: `.TapErrorAsync(_ => unitOfWork.RollbackAsync(ct))`).
 - Sequences: `results.Combine()`, `items.Traverse(f)`, `results.Partition()`, `options.Choose()`, `items.Pairwise()`, `items.Scan(seed, f)`. A `Combine`/`Traverse` failure holds every child in `Errors`; its kind is the children's when they agree, else `Unexpected`, then `Unavailable`, then `Validation`.
 
@@ -55,9 +56,9 @@ Theme theme = remembered.Match(onNone: () => disk.Find(key) ?? Theme.Default, on
 ## Exceptions and async with a CancellationToken
 
 ```csharp
-Result<PrintJob> job = Try.Run(() => printer.Print(document))
+Result<PrintJob> job = Try.Run(() => printer.Print(document))   // Print never returns null: `!` drops the `?`
     .MapError(e => e.Exception is TimeoutException ? Error.Unavailable("print.no_response", "The printer did not respond.")
-        : e.Wrap("print.failed", "Printing the document failed."));
+        : e.Wrap("print.failed", "Printing the document failed."))!;
 
 public Task<Result<Forecast>> ForecastAsync(string city, CancellationToken ct) =>
     Try.RunAsync(token => weather.FindAsync(city, token), ct)   // Task<Result<Forecast?>>

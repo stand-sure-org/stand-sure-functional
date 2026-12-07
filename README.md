@@ -102,6 +102,10 @@ In the IDE, `SSF2xxx` suggestions (Info: never in build output, never a build fa
 `throw` ([`SSF2002`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF2002.md))
 inside a member that returns a `Result`. Raise them to warnings in `.editorconfig` to show them to an agent.
 
+Give the agent a C# language server (LSP) when the tool supports one. It sees inferred types (such as the
+`Result<T?>` that `Try.Run` returns for a reference type), nullable warnings as it edits, and the `SSF2xxx` suggestions
+without raising their severity.
+
 Agents do not read package internals, and the global using means no source file names the namespace, so a
 `PackageReference` alone is invisible to them. Add the block in [`docs/agents/consumer-CLAUDE.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/agents/consumer-CLAUDE.md)
 to the consuming repository's `CLAUDE.md` and copy the API summary next to it (it ships in the package under `docs/`).
