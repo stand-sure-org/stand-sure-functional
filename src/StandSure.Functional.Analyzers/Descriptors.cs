@@ -31,4 +31,29 @@ internal static class Descriptors
         description: "Result<T> has no throwing Error or Value accessor by design. Read a failure with TryGetValue(out Error?), "
                      + "Deconstruct or Match.",
         helpLinkUri: HelpBase + "SSF1002.md");
+
+    /// <summary>SSF2001 (Info): <c>try</c>/<c>catch</c> inside a member that returns <c>Result&lt;T&gt;</c>.</summary>
+    public static readonly DiagnosticDescriptor TryCatchInResultMember = new(
+        id: "SSF2001",
+        title: "Use Try instead of try/catch in a member that returns a Result",
+        messageFormat: "{0} returns a Result; instead of try/catch, wrap the call in Try.Run (Try.RunAsync when awaiting) and turn the "
+                       + "exception into an Error with MapError(error => error.Exception is SomeException x ? handled : error)",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "A member that returns Result<T> reports failures as values. Try.Run catches the exception and returns it as a "
+                     + "failure; MapError turns it into the Error you want. Cancellation still propagates.",
+        helpLinkUri: HelpBase + "SSF2001.md");
+
+    /// <summary>SSF2002 (Info): <c>throw</c> inside a member that returns <c>Result&lt;T&gt;</c>.</summary>
+    public static readonly DiagnosticDescriptor ThrowInResultMember = new(
+        id: "SSF2002",
+        title: "Return an Error instead of throwing in a member that returns a Result",
+        messageFormat: "{0} returns a Result; return a failure instead of throwing: return Error.{1}(\"code\", message)",
+        category: "Design",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "A member that returns Result<T> reports expected failures as values; an Error converts to the Result. Argument "
+                     + "guards, cancellation and UnreachableException are not flagged.",
+        helpLinkUri: HelpBase + "SSF2002.md");
 }

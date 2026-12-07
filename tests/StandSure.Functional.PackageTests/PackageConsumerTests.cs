@@ -79,4 +79,53 @@ public sealed class PackageConsumerTests
 
         build.Output.Should().Contain("CS1061").And.Contain("warning SSF1002").And.Contain("result.TryGetValue(out Error? error)");
     }
+
+    // SSF2xxx fires on code that builds, so it is Info: never in the build output, never an error under warnings-as-errors.
+    // A consumer can raise it to a warning in .editorconfig (to show it to an agent, say).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Suggestions_StayOutOfTheBuild_UnlessRaised(bool raised)
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static Result<int> Load(System.Func<int> read)
+                {
+                    try
+                    {
+                        return read();
+                    }
+                    catch (System.IO.IOException e)
+                    {
+                        return Error.FromException(e);
+                    }
+                }
+
+                public static Result<int> Find(int id) => id > 0 ? id : throw new System.Collections.Generic.KeyNotFoundException();
+            }
+            """);
+        File.WriteAllText(Path.Combine(consumer.Directory, "Directory.Build.props"),
+            "<Project><PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>");
+
+        if (raised)
+        {
+            File.WriteAllText(Path.Combine(consumer.Directory, ".editorconfig"),
+                "root = true\n[*.cs]\ndotnet_diagnostic.SSF2001.severity = warning\ndotnet_diagnostic.SSF2002.severity = warning\n");
+        }
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        if (raised)
+        {
+            build.Output.Should().Contain("SSF2001").And.Contain("SSF2002").And.Contain("return Error.NotFound(");
+        }
+        else
+        {
+            build.ExitCode.Should().Be(0, build.Output);
+            build.Output.Should().NotContain("SSF2001").And.NotContain("SSF2002");
+        }
+    }
 }
