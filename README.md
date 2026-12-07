@@ -2,6 +2,9 @@
 
 `Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 on .NET 10 and .NET 11. No runtime dependencies beyond the BCL. On .NET 10, union `switch` syntax needs the .NET 11 SDK and `<LangVersion>15</LangVersion>`; the methods work without them.
 
+**Coding agents:** the package ships an agent skill, `skills/stand-sure-functional/SKILL.md`, with the whole API and its
+traps on one page. Read it before writing code against the library: `dotnet-inspect package StandSure.Functional -S Skills --print`.
+
 ## Why
 
 Expected failures (not found, invalid input, a dependency that is down) are ordinary outcomes, not exceptions.
@@ -83,17 +86,21 @@ Always name the `Match` arguments: failure comes first, and most other libraries
 
 ## Documentation
 
-- [`docs/llm-api-summary.md`](docs/llm-api-summary.md): the whole API on one page, with an example per common task and
+- [`docs/llm-api-summary.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/llm-api-summary.md): the whole API on one page, with an example per common task and
   the known traps. It is also the page given to language models in the with-library harness condition.
 - XML documentation ships with the package; every public member is documented. See [API Docs in GitHub](https://github.com/stand-sure-org/stand-sure-functional/tree/main/src/StandSure.Functional/docs/index.md)
 
 ## Using it from coding agents
 
 Agents do not read package internals, and the global using means no source file names the namespace, so a
-`PackageReference` alone is invisible to them. Add the block in [`docs/agents/consumer-CLAUDE.md`](docs/agents/consumer-CLAUDE.md)
+`PackageReference` alone is invisible to them. Add the block in [`docs/agents/consumer-CLAUDE.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/agents/consumer-CLAUDE.md)
 to the consuming repository's `CLAUDE.md` and copy the API summary next to it (it ships in the package under `docs/`).
 In a small test, that took agents from 0 of 4 to 4 of 4 using the library
-([`harness/results/agentic-adoption-2026-11-24.md`](harness/results/agentic-adoption-2026-11-24.md)).
+([`harness/results/agentic-adoption-2026-11-24.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/harness/results/agentic-adoption-2026-11-24.md)).
+
+The same page also ships as an agent skill, `skills/stand-sure-functional/SKILL.md` in the package, for agents that
+discover skills in referenced packages. Without a pointer, local models that inspected the package did not find it
+([`harness/results/with-skill-2026-12-06.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/harness/results/with-skill-2026-12-06.md)).
 
 ## Building
 
@@ -120,4 +127,4 @@ MIT.
 🤖 This library was built entirely by Claude Code: the code, tests, model-usage harness and docs.
 The owner set the direction and approved the design decisions.
 
-![Built by Claude Code](docs/badges/claude-code-badge.svg)
+![Built by Claude Code](https://raw.githubusercontent.com/stand-sure-org/stand-sure-functional/main/docs/badges/claude-code-badge.svg)
