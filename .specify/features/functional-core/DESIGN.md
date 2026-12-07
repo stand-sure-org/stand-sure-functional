@@ -1,6 +1,6 @@
 # Design: Functional Core + Model-Usage Harness
 
-**Version:** 1.10 (Analyzer bundled in the core package)
+**Version:** 1.11 (SSF2xxx suggestions)
 **Date:** 2026-12-07
 **Changes:** v1.1 settled harness execution, baseline authority, wire format, telemetry
 firing points, run mode. v1.2: no budget cap (5 runs per cell), Gemini via
@@ -17,6 +17,8 @@ v1.8: a null `MapError`/`TapError` delegate keeps the original failure (§"Null 
 v1.9: a third harness condition, with-skill: does a model find and use the packaged agent skill (§4, "Two conditions").
 v1.10: SSF1xxx rules ship in the core package, not a separate analyzer package (§`Unit`, "Diagnostic IDs"; owner,
 2026-12-07; design in `.specify/features/agent-analyzer/`).
+v1.11: SSF2xxx Info suggestions on code that builds: `try`/`catch` and `throw` in a `Result`-returning member (owner,
+2026-12-07; design in `.specify/features/reform-suggestions/`).
 See `DECISION.md` for the why and the scope table.
 
 Items marked **[builder's call]** were proposed by Claude during design and not
@@ -341,13 +343,16 @@ compiler's own CS0619 with no ID, because it should never be suppressed.
 | Range | Use |
 |---|---|
 | `SSF0001`–`SSF0999` | Attribute diagnostics in the core package |
-| `SSF1000`+ | Analyzer rules, bundled in the core package under `analyzers/dotnet/cs/` (v1.10; `.specify/features/agent-analyzer/`) |
+| `SSF1000`–`SSF1999` | Analyzer rules on code the compiler already rejects or warns about, bundled in the core package under `analyzers/dotnet/cs/` (v1.10; `.specify/features/agent-analyzer/`) |
+| `SSF2000`–`SSF2999` | Info suggestions on code that builds, same assembly (v1.11; `.specify/features/reform-suggestions/`) |
 
 | ID | Member | Severity |
 |---|---|---|
 | `SSF0001` | `Unit.Default`: use `Unit.Value` | Warning |
 | `SSF1001` | An `Error` matched against an exception type: use `Error.Exception` (analyzer, companion to CS8121/CS0184) | Warning |
 | `SSF1002` | `result.Error` / `result.Failure` on `Result<T>`: use `TryGetValue`, `Deconstruct` or `Match` (analyzer, companion to CS1061) | Warning |
+| `SSF2001` | `try`/`catch` in a `Result`-returning member: use `Try.Run` and `MapError` | Info |
+| `SSF2002` | `throw` in a `Result`-returning member: return an `Error` | Info |
 
 #### Side-effect forms (v1.6, issue #8)
 

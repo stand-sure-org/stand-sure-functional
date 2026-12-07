@@ -79,4 +79,64 @@ public sealed class PackageConsumerTests
 
         build.Output.Should().Contain("CS1061").And.Contain("warning SSF1002").And.Contain("result.TryGetValue(out Error? error)");
     }
+
+    // SSF2xxx fires on code that builds, so it is Info: never in the build output, never an error under warnings-as-errors.
+    // A consumer can raise it to a warning in .editorconfig (to show it to an agent, say).
+    // "bulk" is a consumer who turns up every CA rule (AnalysisMode=All, plus the shared Design and Usage categories):
+    // that must not reach SSF2xxx, which has a category of its own.
+    [Theory]
+    [InlineData("default")]
+    [InlineData("bulk")]
+    [InlineData("raised")]
+    public async Task Suggestions_StayOutOfTheBuild_UnlessRaised(string mode)
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static Result<int> Load(System.Func<int> read)
+                {
+                    try
+                    {
+                        return read();
+                    }
+                    catch (System.IO.IOException e)
+                    {
+                        return Error.FromException(e);
+                    }
+                }
+
+                public static Result<int> Find(int id) => id > 0 ? id : throw new System.Collections.Generic.KeyNotFoundException();
+            }
+            """);
+        var analysisMode = mode == "bulk" ? "<AnalysisMode>All</AnalysisMode>" : string.Empty;
+        File.WriteAllText(Path.Combine(consumer.Directory, "Directory.Build.props"),
+            $"<Project><PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors>{analysisMode}</PropertyGroup></Project>");
+
+        var editorConfig = mode switch
+        {
+            "raised" => "dotnet_diagnostic.SSF2001.severity = warning\ndotnet_diagnostic.SSF2002.severity = warning\n",
+            "bulk" => "dotnet_analyzer_diagnostic.category-Design.severity = warning\ndotnet_analyzer_diagnostic.category-Usage.severity = warning\n",
+            _ => string.Empty,
+        };
+        File.WriteAllText(Path.Combine(consumer.Directory, ".editorconfig"), "root = true\n[*.cs]\n" + editorConfig);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        if (mode == "raised")
+        {
+            build.Output.Should().Contain("SSF2001").And.Contain("SSF2002").And.Contain("return Error.NotFound(");
+        }
+        else if (mode == "bulk")
+        {
+            // The bulk settings are live (CA rules fire on this code); SSF2xxx stays out.
+            build.Output.Should().MatchRegex(@"(warning|error) CA\d{4}").And.NotContain("SSF2001").And.NotContain("SSF2002");
+        }
+        else
+        {
+            build.ExitCode.Should().Be(0, build.Output);
+            build.Output.Should().NotContain("SSF2001").And.NotContain("SSF2002");
+        }
+    }
 }
