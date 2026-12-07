@@ -2,6 +2,9 @@
 
 `Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 on .NET 10 and .NET 11. No runtime dependencies beyond the BCL. On .NET 10, union `switch` syntax needs the .NET 11 SDK and `<LangVersion>15</LangVersion>`; the methods work without them.
 
+**Coding agents:** the package ships an agent skill, `skills/stand-sure-functional/SKILL.md`, with the whole API and its
+traps on one page. Read it before writing code against the library: `dotnet-inspect package StandSure.Functional -S Skills --print`.
+
 ## Why
 
 Expected failures (not found, invalid input, a dependency that is down) are ordinary outcomes, not exceptions.
@@ -94,6 +97,10 @@ Agents do not read package internals, and the global using means no source file 
 to the consuming repository's `CLAUDE.md` and copy the API summary next to it (it ships in the package under `docs/`).
 In a small test, that took agents from 0 of 4 to 4 of 4 using the library
 ([`harness/results/agentic-adoption-2026-11-24.md`](harness/results/agentic-adoption-2026-11-24.md)).
+
+The same page also ships as an agent skill, `skills/stand-sure-functional/SKILL.md` in the package, for agents that
+discover skills in referenced packages. Without a pointer, local models that inspected the package did not find it
+([`harness/results/with-skill-2026-12-06.md`](harness/results/with-skill-2026-12-06.md)).
 
 ## Building
 

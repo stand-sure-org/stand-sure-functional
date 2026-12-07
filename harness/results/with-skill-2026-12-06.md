@@ -65,3 +65,25 @@ description stays fixed so results remain comparable):
   owner's to set up.
 
 Five runs per model on one task is small; read the zeros as "not found in practice", not as a rate.
+
+## Round 2, 2026-12-07: README pointer
+
+The README (packed into the `.nupkg`) gained a line near the top naming the skill and the command to print it
+(`dotnet-inspect package StandSure.Functional -S Skills --print`). Same command, models and task.
+Raw records: `harness/results/raw/20261207T100841Z-with-skill.jsonl`.
+
+| Model | Runs | Called the tool | Read the README | Read the skill | Compiled | Used the library |
+|---|---|---|---|---|---|---|
+| qwen3-coder:30b | 5 | 5 | 0 | 0 | 3 of 3 | 0 |
+| glm-4.7-flash | 5 | 0 | 0 | 0 | 5 of 5 | 0 |
+
+- Two qwen3-coder runs are excluded: one `tool_call_lost`, one request timeout.
+- The one run that asked for more than the default tree asked for `Package Info` with `--print`, which dotnet-inspect
+  rejects for that section. It then timed out.
+- No run asked for the README, so the pointer never reached a model. It stays: people and agents reading the README on
+  GitHub or nuget.org do see it.
+
+Every view the models reached hides the skill. The default tree lists only the dll. The `Package Info` section's
+Content row reads `buildTransitive, lib`, leaving out `skills/` and `docs/`. Only an explicit `-S Skills` shows the
+skill. With dotnet-inspect as the discovery tool, the remaining levers are upstream: list skills in the default view
+or in Content. A hosted model may also behave differently; that still needs LiteLLM keys from the owner.
