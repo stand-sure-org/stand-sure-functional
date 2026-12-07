@@ -37,8 +37,8 @@ internal static class Descriptors
         id: "SSF2001",
         title: "Use Try instead of try/catch in a member that returns a Result",
         messageFormat: "{0} returns a Result; instead of try/catch, wrap the call in Try.Run (Try.RunAsync when awaiting) and turn the "
-                       + "exception into an Error with MapError(error => error.Exception is SomeException x ? handled : error)",
-        category: "Design",
+                       + "exception into an Error with MapError (MapErrorAsync on a task): MapError(error => error.Exception is SomeException x ? handled : error)",
+        category: "StandSureFunctional.Suggestions",
         defaultSeverity: DiagnosticSeverity.Info,
         isEnabledByDefault: true,
         description: "A member that returns Result<T> reports failures as values. Try.Run catches the exception and returns it as a "
@@ -50,7 +50,7 @@ internal static class Descriptors
         id: "SSF2002",
         title: "Return an Error instead of throwing in a member that returns a Result",
         messageFormat: "{0} returns a Result; return a failure instead of throwing: return Error.{1}(\"code\", message)",
-        category: "Design",
+        category: "StandSureFunctional.Suggestions",
         defaultSeverity: DiagnosticSeverity.Info,
         isEnabledByDefault: true,
         description: "A member that returns Result<T> reports expected failures as values; an Error converts to the Result. Argument "

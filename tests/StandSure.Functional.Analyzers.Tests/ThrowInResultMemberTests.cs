@@ -77,6 +77,10 @@ public sealed class ThrowInResultMemberTests
     [Theory]
     [InlineData("public static Result<int> Load(int id) { if (id == 0) { return Error.NotFound(\"code\", \"message\"); } return id; }")]
     [InlineData("public static async Task<Result<int>> LoadAsync(int id) { await Task.Yield(); return Error.Unexpected(\"code\", \"message\"); }")]
+    [InlineData("public static Result<string> Load(string message) => Error.Validation(\"code\", message);")]
+    [InlineData("public static Result<string> Load(string message) => Error.Forbidden(\"code\", message);")]
+    [InlineData("public static Result<string> Load(string message) => Error.Unavailable(\"code\", message);")]
+    [InlineData("public static Result<string> Load(string message) => Error.NotFound(\"code\", message);")]
     public async Task SuggestedForm_Compiles(string code)
     {
         var run = await AnalyzerRun.RunAsync(new ThrowInResultMemberAnalyzer(), $"{Header}\n{code}\n}}", TestContext.Current.CancellationToken);

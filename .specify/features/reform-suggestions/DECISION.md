@@ -134,8 +134,10 @@ library into code that does not use it.
 
 - **SSF2001:** `try`/`catch` inside a member that returns `Result<T>` (or a `Task`/`ValueTask` of one). Suggests
   `Try.Run`/`Try.RunAsync` and `MapError`. Evidence: 103 sites from 6 models in otherwise clean library code.
-- **SSF2002:** `throw` inside such a member. Suggests `return Error.X("code", message)`. Evidence: rare in model code (1
-  site), common in human code before adoption (1,025 non-guard throws in the scan).
+- **SSF2002:** `throw` inside such a member. Suggests `return Error.X("code", message)`. Its support is the contract
+  itself (owner's call), not frequency: models already avoid it (1 site), and the 1,025 non-guard throws in the human
+  scan are in code that returns no `Result`, where SSF2002 cannot fire. It matters when people adopt the library in
+  existing code that throws.
 
 ## Decisions
 

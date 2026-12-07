@@ -21,6 +21,14 @@ public sealed class TryCatchInResultMemberTests
                                   using System.Threading;
                                   using System.Threading.Tasks;
                                   using StandSure.Functional;
+                                  public sealed record Receipt(string Id);
+                                  public sealed class PaymentDeclinedException(string m) : Exception(m);
+                                  public sealed class Gateway
+                                  {
+                                      public string Charge(string card) => card;
+                                      public Task<Receipt> ChargeAsync(string card, CancellationToken ct) => Task.FromResult(new Receipt(card));
+                                      public Receipt? Find(string id) => null;
+                                  }
                                   public static class Probe
                                   {
                                       private static int Read() => 1;
@@ -62,6 +70,22 @@ public sealed class TryCatchInResultMemberTests
         var run = await AnalyzerRun.RunAsync(new TryCatchInResultMemberAnalyzer(), $"{Header}\n{code}\n}}", TestContext.Current.CancellationToken);
 
         run.CompilerDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        run.AnalyzerDiagnostics.Should().BeEmpty();
+    }
+
+    // The forms docs/diagnostics/SSF2001.md shows must compile as written, with no nullable warning. For a reference type,
+    // Try.Run returns Result<T?>: the page ends the chain with `!` when the call never returns null, or binds a null check.
+    [Theory]
+    [InlineData("public static Result<int> Count() => Try.Run(() => Read()).MapError(error => error.Exception is IOException io ? Error.Unavailable(\"disk.unavailable\", io.Message) : error);")]
+    [InlineData("public static Result<Receipt> Charge(Gateway gateway, string card) => Try.Run(() => new Receipt(gateway.Charge(card))).MapError(error => error.Exception is PaymentDeclinedException ex ? Error.Validation(\"payment.declined\", ex.Message) : error)!;")]
+    [InlineData("public static Task<Result<Receipt>> ChargeAsync(Gateway gateway, string card, CancellationToken ct) => Try.RunAsync(token => gateway.ChargeAsync(card, token), ct).MapErrorAsync(error => error.Exception is PaymentDeclinedException ex ? Error.Validation(\"payment.declined\", ex.Message) : error)!;")]
+    [InlineData("public static Result<Receipt> Find(Gateway gateway, string id) => Try.Run(() => gateway.Find(id)).Bind(r => r is { } found ? Result.Success(found) : Result.Failure<Receipt>(Error.NotFound(\"receipt.not_found\", $\"No receipt {id}.\")));")]
+    public async Task SuggestedForm_Compiles(string code)
+    {
+        var run = await AnalyzerRun.RunAsync(new TryCatchInResultMemberAnalyzer(), $"{Header}\n{code}\n}}", TestContext.Current.CancellationToken);
+
+        run.CompilerDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", System.StringComparison.Ordinal))
+            .Should().BeEmpty();
         run.AnalyzerDiagnostics.Should().BeEmpty();
     }
 
