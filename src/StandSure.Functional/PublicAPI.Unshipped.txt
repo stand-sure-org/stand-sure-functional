@@ -1,1 +1,4 @@
 #nullable enable
+StandSure.Functional.WrapWithAttribute
+StandSure.Functional.WrapWithAttribute.WrapWithAttribute(System.Type! wrapper) -> void
+StandSure.Functional.WrapWithAttribute.Wrapper.get -> System.Type!

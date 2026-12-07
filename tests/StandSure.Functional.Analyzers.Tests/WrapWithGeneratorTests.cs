@@ -1,0 +1,233 @@
+namespace StandSure.Functional.Analyzers.Tests;
+
+using System.Linq;
+
+using AwesomeAssertions;
+
+using Microsoft.CodeAnalysis;
+
+using Xunit;
+
+/// <summary>
+/// The <c>[WrapWith]</c> generator writes a partial method's body: a call to the wrapper's static <c>Invoke</c> around
+/// <c>&lt;Name&gt;Core</c>. The output must compile with no warnings under nullable, and every call must go through the wrapper.
+/// </summary>
+public sealed class WrapWithGeneratorTests
+{
+    private const string Wrapper = """
+                                   using System;
+                                   using System.Collections.Generic;
+                                   using StandSure.Functional;
+                                   public static class Log
+                                   {
+                                       public static readonly List<string> Calls = new();
+
+                                       public static TResult Invoke<TState, TResult>(TState state, Func<TState, TResult> next, string member)
+                                       {
+                                           Calls.Add(member);
+                                           return next(state);
+                                       }
+                                   }
+                                   """;
+
+    [Fact]
+    public void InstanceMethod_CallsTheWrapper_AroundCore()
+    {
+        const string source = Wrapper + """
+
+            public sealed record Order(int Id, string? Note);
+
+            public partial class OrderService
+            {
+                [WrapWith(typeof(Log))]
+                public partial Result<Order> Place(int id, string? note);
+
+                private Result<Order> PlaceCore(int id, string? note) => new Order(id, note);
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Log.Calls.Clear();
+                    var placed = new OrderService().Place(7, "rush");
+                    return $"{string.Join(",", Log.Calls)}|{placed.GetValueOrDefault(new Order(0, null))}";
+                }
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Call("Probe", "Run").Should().Be("OrderService.Place|Order { Id = 7, Note = rush }");
+    }
+
+    [Theory]
+    [InlineData("public partial int Count(); private int CountCore() => 1;", "new Svc().Count()")]
+    [InlineData("public partial int Twice(int x); private int TwiceCore(int x) => x * 2;", "new Svc().Twice(1) - 1")]
+    [InlineData("public static partial int Zero(); private static int ZeroCore() => 1;", "Svc.Zero()")]
+    [InlineData("public static partial int One(int x); private static int OneCore(int x) => x;", "Svc.One(1)")]
+    [InlineData("public static partial int Sum(int a, int b, int c); private static int SumCore(int a, int b, int c) => a + b + c - 5;", "Svc.Sum(1, 2, 3)")]
+    [InlineData("internal partial int Many(int a, int b, int c, int d, int e, int f, int g, int h, int i); private int ManyCore(int a, int b, int c, int d, int e, int f, int g, int h, int i) => a + b + c + d + e + f + g + h + i - 44;", "new Svc().Many(1, 2, 3, 4, 5, 6, 7, 8, 9)")]
+    [InlineData("public partial int Sum(params int[] xs); private int SumCore(params int[] xs) => xs.Length - 1;", "new Svc().Sum(1, 2)")]
+    [InlineData("public partial int Kw(int @class); private int KwCore(int @class) => @class;", "new Svc().Kw(1)")]
+    [InlineData("public partial int Defaults(int x = 1, [System.Runtime.CompilerServices.CallerMemberName] string name = \"\"); private int DefaultsCore(int x, string name) => x;", "new Svc().Defaults()")]
+    [InlineData("public partial (int Id, string? Name) Pair(string? name); private (int Id, string? Name) PairCore(string? name) => (1, name);", "new Svc().Pair(null).Id")]
+    [InlineData("public partial T First<T>(T[] xs) where T : notnull, System.IComparable<T>; private T FirstCore<T>(T[] xs) where T : notnull, System.IComparable<T> => xs[0];", "new Svc().First(new[] { 1 })")]
+    [InlineData("public partial T Make<T>() where T : class, new(); private T MakeCore<T>() where T : class, new() => new T(); public partial int Val<TV>(TV v) where TV : unmanaged; private int ValCore<TV>(TV v) where TV : unmanaged => 1;", "new Svc().Val(1)")]
+    [InlineData("public virtual partial int Virt(); private int VirtCore() => 1;", "new Svc().Virt()")]
+    public void Shapes_CompileWarningFree_AndCallTheWrapper(string members, string call)
+    {
+        var source = Wrapper + $$"""
+
+            public partial class Svc
+            {
+                {{string.Join("\n", members.Split("; ").Select(m => m.TrimEnd(';') + ";").Select(m => m.StartsWith("public partial") || m.StartsWith("public static partial") || m.StartsWith("internal partial") || m.StartsWith("public virtual partial") ? "[WrapWith(typeof(Log))] " + m : m))}}
+            }
+
+            public static class Probe
+            {
+                public static int Run()
+                {
+                    Log.Calls.Clear();
+                    var value = {{call}};
+                    return Log.Calls.Count == 1 && value == 1 ? 1 : -Log.Calls.Count;
+                }
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Call("Probe", "Run").Should().Be(1);
+    }
+
+    [Fact]
+    public void NestedGenericAndRecordTypes_AndTheGlobalNamespace()
+    {
+        const string source = Wrapper + """
+
+            namespace Shop.Orders
+            {
+                public partial record Outer<TKey>
+                {
+                    public partial class Inner
+                    {
+                        [WrapWith(typeof(Log))]
+                        public partial TKey Echo(TKey key);
+
+                        private TKey EchoCore(TKey key) => key;
+                    }
+                }
+            }
+
+            public partial class Top
+            {
+                [WrapWith(typeof(Log))]
+                public static partial string Hi();
+
+                private static string HiCore() => "hi";
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Log.Calls.Clear();
+                    var echoed = new Shop.Orders.Outer<int>.Inner().Echo(3);
+                    return $"{echoed}{Top.Hi()}|{string.Join(",", Log.Calls)}";
+                }
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Problems.Should().BeEmpty();
+        run.Call("Probe", "Run").Should().Be("3hi|Outer.Inner.Echo,Top.Hi");
+    }
+
+    [Fact]
+    public void GeneratedText_IsPinned()
+    {
+        const string source = Wrapper + """
+
+            namespace Shop;
+
+            public sealed record Order(int Id);
+
+            public partial class OrderService
+            {
+                [WrapWith(typeof(Log))]
+                public partial Result<Order> Place(int id, string? note);
+
+                private Result<Order> PlaceCore(int id, string? note) => new Order(id);
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Generated.Should().ContainSingle().Which.ReplaceLineEndings("\n").Should().Be("""
+            // <auto-generated/>
+            #nullable enable
+
+            namespace Shop
+            {
+                partial class OrderService
+                {
+                    public partial global::StandSure.Functional.Result<global::Shop.Order> Place(int id, string? note) =>
+                        global::Log.Invoke((this, id, note), static __state => __state.Item1.PlaceCore(__state.Item2, __state.Item3), "OrderService.Place");
+                }
+            }
+
+            """);
+    }
+
+    [Theory]
+    [InlineData("public int Place(int id) => id;")]
+    [InlineData("[WrapWith(typeof(Log))] public partial int Place(int id); private int OtherCore(int id) => id;")]
+    [InlineData("[WrapWith(typeof(Log))] public partial void Place(int id); private void PlaceCore(int id) { }")]
+    [InlineData("[WrapWith(typeof(Log))] public partial int Place(ref int id); private int PlaceCore(ref int id) => id;")]
+    [InlineData("[WrapWith(typeof(Log))] public partial int Place(System.Span<int> ids); private int PlaceCore(System.Span<int> ids) => 1;")]
+    [InlineData("[WrapWith(typeof(Log))] public partial System.Threading.Tasks.Task<int> PlaceAsync(int id); private System.Threading.Tasks.Task<int> PlaceCoreAsync(int id) => System.Threading.Tasks.Task.FromResult(id);")]
+    public void IneligibleTargets_GenerateNothing(string members)
+    {
+        var source = Wrapper + $$"""
+
+            public partial class Svc
+            {
+                {{members}}
+            }
+            """;
+
+        var run = GeneratorRun.Run(source, TestContext.Current.CancellationToken);
+
+        run.Generated.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void UnrelatedEdit_ReusesTheCachedOutput()
+    {
+        const string source = Wrapper + """
+
+            public partial class Svc
+            {
+                [WrapWith(typeof(Log))]
+                public partial int Count();
+
+                private int CountCore() => 1;
+            }
+            """;
+        var ct = TestContext.Current.CancellationToken;
+        var compilation = GeneratorRun.Compile(source, ct);
+        var first = GeneratorRun.Run(compilation, ct);
+
+        var edited = compilation.AddSyntaxTrees(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+            "public static class Unrelated { public static int X => 1; }",
+            (Microsoft.CodeAnalysis.CSharp.CSharpParseOptions)compilation.SyntaxTrees[0].Options,
+            cancellationToken: ct));
+        var second = first.Driver.RunGenerators(edited, ct).GetRunResult().Results.Single();
+
+        var steps = second.TrackedSteps[WrapWithGenerator.TargetsStep].SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();
+        steps.Should().NotBeEmpty().And.OnlyContain(r => r == IncrementalStepRunReason.Cached || r == IncrementalStepRunReason.Unchanged);
+    }
+}

@@ -84,6 +84,33 @@ string message = Users.Register(1, "ada@example.com").Match(
 
 Always name the `Match` arguments: failure comes first, and most other libraries put success first.
 
+### Wrapping methods at compile time
+
+`[WrapWith(typeof(W))]` on a `partial` method makes the package's generator write its body: a call to your wrapper
+around the real body, `<Name>Core`. Every caller goes through it, with no reflection, proxy or closure:
+
+```csharp
+public partial class OrderService
+{
+    [WrapWith(typeof(Traced))]
+    public partial Result<Order> Place(Cart cart);
+
+    private Result<Order> PlaceCore(Cart cart) { ... }
+}
+
+public static class Traced
+{
+    public static TResult Invoke<TState, TResult>(TState state, Func<TState, TResult> next, string member)
+    {
+        using var activity = Source.StartActivity(member);   // member is "OrderService.Place"
+        return next(state);
+    }
+}
+```
+
+Misuse is a build error that says what to fix ([`SSF3001`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF3001.md)–[`SSF3003`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF3003.md)).
+Async methods are not supported yet.
+
 ## Documentation
 
 - [`docs/llm-api-summary.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/llm-api-summary.md): the whole API on one page, with an example per common task and

@@ -1,0 +1,182 @@
+namespace StandSure.Functional.Analyzers;
+
+using System.Linq;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+/// <summary>
+/// The one eligibility check for <c>[WrapWith]</c>, shared by the generator (which writes eligible targets) and the
+/// analyzer (which reports the rest), so a target is always one or the other.
+/// </summary>
+internal sealed class WrapTargetCheck
+{
+    public const string AttributeMetadataName = "StandSure.Functional.WrapWithAttribute";
+
+    private WrapTargetCheck(WrapTargetStatus status, string detail, INamedTypeSymbol? wrapper, IMethodSymbol? core)
+    {
+        this.Status = status;
+        this.Detail = detail;
+        this.Wrapper = wrapper;
+        this.Core = core;
+    }
+
+    public WrapTargetStatus Status { get; }
+
+    /// <summary>Gets the message argument: the expected body name, the unsupported part, or what is not partial.</summary>
+    public string Detail { get; }
+
+    public INamedTypeSymbol? Wrapper { get; }
+
+    public IMethodSymbol? Core { get; }
+
+    /// <summary>The name the real body must have: <c>Core</c> before a trailing <c>Async</c>, else appended.</summary>
+    public static string CoreName(string name) =>
+        name.EndsWith("Async", System.StringComparison.Ordinal) && name.Length > "Async".Length
+            ? name.Substring(0, name.Length - "Async".Length) + "CoreAsync"
+            : name + "Core";
+
+    public static WrapTargetCheck Classify(MethodDeclarationSyntax syntax, IMethodSymbol method, AttributeData attribute)
+    {
+        if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Value is not INamedTypeSymbol wrapper
+            || wrapper.TypeKind == TypeKind.Error)
+        {
+            return new WrapTargetCheck(WrapTargetStatus.Invalid, string.Empty, null, null);
+        }
+
+        var notPartial = NotPartial(syntax);
+
+        if (notPartial is not null)
+        {
+            return new WrapTargetCheck(WrapTargetStatus.NotPartial, notPartial, wrapper, null);
+        }
+
+        var unsupported = Unsupported(method, wrapper);
+
+        if (unsupported is not null)
+        {
+            return new WrapTargetCheck(WrapTargetStatus.Unsupported, unsupported, wrapper, null);
+        }
+
+        var coreName = CoreName(method.Name);
+        var core = method.ContainingType.GetMembers(coreName).OfType<IMethodSymbol>().FirstOrDefault(c => Matches(method, c));
+
+        return core is null
+            ? new WrapTargetCheck(WrapTargetStatus.MissingCore, coreName, wrapper, null)
+            : new WrapTargetCheck(WrapTargetStatus.Eligible, coreName, wrapper, core);
+    }
+
+    private static string? NotPartial(MethodDeclarationSyntax syntax)
+    {
+        if (!syntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            return "the method is not partial";
+        }
+
+        if (syntax.Body is not null || syntax.ExpressionBody is not null)
+        {
+            return "the method has a body";
+        }
+
+        foreach (var type in syntax.Ancestors().OfType<TypeDeclarationSyntax>())
+        {
+            if (!type.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return $"the containing type '{type.Identifier.ValueText}' is not partial";
+            }
+        }
+
+        return null;
+    }
+
+    private static string? Unsupported(IMethodSymbol method, INamedTypeSymbol wrapper)
+    {
+        if (wrapper.IsUnboundGenericType)
+        {
+            return "the wrapper is an open generic type";
+        }
+
+        for (var type = method.ContainingType; type is not null; type = type.ContainingType)
+        {
+            if (type.TypeKind != TypeKind.Class)
+            {
+                return $"'{type.Name}' is a {(type.TypeKind == TypeKind.Struct ? "struct" : "non-class type")}";
+            }
+        }
+
+        if (method.ReturnsVoid)
+        {
+            return "it returns void";
+        }
+
+        if (method.ReturnsByRef || method.ReturnsByRefReadonly)
+        {
+            return "it returns by reference";
+        }
+
+        if (method.ReturnType.IsRefLikeType)
+        {
+            return "it returns a ref struct";
+        }
+
+        if (method.ReturnType.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks"
+            && method.ReturnType.Name is "Task" or "ValueTask")
+        {
+            return "it returns a task (async methods are not supported yet)";
+        }
+
+        if (method.IsExtensionMethod)
+        {
+            return "it is an extension method";
+        }
+
+        if (method.TypeParameters.Any(t => t.AllowsRefLikeType))
+        {
+            return "a type parameter allows ref struct";
+        }
+
+        foreach (var parameter in method.Parameters)
+        {
+            if (parameter.RefKind != RefKind.None || parameter.ScopedKind != ScopedKind.None)
+            {
+                return $"parameter '{parameter.Name}' is passed by reference";
+            }
+
+            if (parameter.Type.IsRefLikeType)
+            {
+                return $"parameter '{parameter.Name}' is a ref struct";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Same static-ness, type-parameter count, parameter types (with nullability) and return type.</summary>
+    private static bool Matches(IMethodSymbol method, IMethodSymbol core)
+    {
+        if (core.IsStatic != method.IsStatic || core.TypeParameters.Length != method.TypeParameters.Length
+            || core.Parameters.Length != method.Parameters.Length || core.RefKind != RefKind.None)
+        {
+            return false;
+        }
+
+        var constructed = core.IsGenericMethod ? core.Construct(method.TypeParameters.Cast<ITypeSymbol>().ToArray()) : core;
+        var comparer = SymbolEqualityComparer.IncludeNullability;
+
+        if (!comparer.Equals(constructed.ReturnType, method.ReturnType))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < method.Parameters.Length; i++)
+        {
+            if (constructed.Parameters[i].RefKind != RefKind.None || !comparer.Equals(constructed.Parameters[i].Type, method.Parameters[i].Type))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

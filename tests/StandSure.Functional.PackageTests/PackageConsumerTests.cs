@@ -139,4 +139,42 @@ public sealed class PackageConsumerTests
             build.Output.Should().NotContain("SSF2001").And.NotContain("SSF2002");
         }
     }
+
+    // [WrapWith] (plan step 5): the generator in the package writes the partial method's body, which calls the wrapper
+    // around <Name>Core. Without the generator, Place has no implementation (CS8795). That the wrapper runs is checked
+    // in-memory by WrapWithGeneratorTests; this checks the packed generator loads and its output builds warning-free.
+    [Fact]
+    public async Task WrapWith_GeneratesAWrapper_ThatBuildsWarningFree()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Counting
+            {
+                public static int Calls;
+
+                public static TResult Invoke<TState, TResult>(TState state, System.Func<TState, TResult> next, string member)
+                {
+                    Calls++;
+                    return next(state);
+                }
+            }
+
+            public sealed record Order(int Id);
+
+            public partial class OrderService
+            {
+                [WrapWith(typeof(Counting))]
+                public partial Result<Order> Place(int id, string? note);
+
+                private Result<Order> PlaceCore(int id, string? note) => new Order(id);
+            }
+            """);
+        File.WriteAllText(Path.Combine(consumer.Directory, "Directory.Build.props"),
+            "<Project><PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>");
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        build.ExitCode.Should().Be(0, build.Output);
+    }
 }
