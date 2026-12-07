@@ -75,7 +75,13 @@ the whole pattern (`not`, `or`, designations):
 | `is` | `{0}.Exception is <pattern>` |
 | Switch arm, `case` label | `{ Exception: <pattern> }` |
 
-One diagnostic per pattern, however many exception types it names. Tests compile each kind of fix.
+In an `is`, the receiver is parenthesized unless it is a primary expression (`((Error)o).Exception`, `(await t).Exception`),
+and takes `?.` when its flow state is maybe-null (`e?.Exception is ...`): the original test was null-safe, and `e.Exception`
+would raise CS8602, an error under warnings-as-errors.
+
+One diagnostic per pattern, however many exception types it names. The fix and the span it replaces travel in the
+diagnostic's properties (`Fix`, `FixStart`, `FixLength`). The tests paste each fix back and require no error, no nullable
+warning and no further SSF1001.
 
 **Detection:** a syntax-node action on `IsExpression`, `IsPatternExpression`, `SwitchExpressionArm`, `CasePatternSwitchLabel`
 and `CaseSwitchLabel`. The input is the matched expression's type. The pattern is searched through `and`/`or`/`not`/parentheses

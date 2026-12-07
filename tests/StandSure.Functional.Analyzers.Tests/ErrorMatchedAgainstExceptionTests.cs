@@ -35,6 +35,10 @@ public sealed class ErrorMatchedAgainstExceptionTests
     [InlineData("public static string F(Error e) => e switch { IOException x => x.Message, _ => e.Message };", "e", "{ Exception: IOException x }", "CS8121")]
     [InlineData("public static string F(Error e) { switch (e) { case IOException x: return x.Message; default: return \"\"; } }", "e", "{ Exception: IOException x }", "CS8121")]
     [InlineData("public static string F(Error e) { switch (e) { case IOException: return \"io\"; default: return \"\"; } }", "e", "{ Exception: IOException }", "CS8121")]
+    [InlineData("public static bool F(object o) => (Error)o is IOException;", "(Error)o", "((Error)o).Exception is IOException", "CS0184")]
+    [InlineData("public static async System.Threading.Tasks.Task<bool> F(System.Threading.Tasks.Task<Error> t) => await t is IOException x && x.Message.Length > 0;", "await t", "(await t).Exception is IOException x", "CS8121")]
+    [InlineData("public static bool F(Error? e) => e is IOException;", "e", "e?.Exception is IOException", "CS0184")]
+    [InlineData("public static bool F(Error? e) => e is not IOException;", "e", "e?.Exception is not IOException", "CS8121")]
     public async Task MatchingAnErrorAgainstAnExceptionType_Fires_NextToTheCompilersDiagnostic(string member, string input, string fix, string compilerId)
     {
         var run = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), $"{Header}\n{member}\n}}", TestContext.Current.CancellationToken);
@@ -46,18 +50,43 @@ public sealed class ErrorMatchedAgainstExceptionTests
         run.CompilerIdsAt(diagnostic).Should().Contain(compilerId, "SSF1001 only explains a diagnostic the compiler already reports");
     }
 
-    // The suggested fix must compile in place of the original.
+    // Round trip: paste the analyzer's own fix over the span it names. The result must compile with no error, no nullable
+    // warning (an error under warnings-as-errors), and nothing left for SSF1001 to report.
     [Theory]
-    [InlineData("public static bool F(Error e) => e.Exception is not (IOException or TimeoutException);")]
-    [InlineData("public static string F(Error e) => e switch { { Exception: IOException x } => x.Message, _ => e.Message };")]
-    [InlineData("public static string F(Error e) { switch (e) { case { Exception: IOException }: return \"io\"; default: return \"\"; } }")]
-    public async Task SuggestedFixes_Compile(string member)
+    [MemberData(nameof(FiringMembers))]
+    public async Task AppliedFix_Compiles_WithoutErrorsOrNullableWarnings(string member)
     {
-        var run = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), $"{Header}\n{member}\n}}", TestContext.Current.CancellationToken);
+        var source = $"{Header}\n{member}\n}}";
+        var run = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), source, TestContext.Current.CancellationToken);
+        var diagnostic = run.AnalyzerDiagnostics.Should().ContainSingle().Subject;
 
-        run.CompilerDiagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Should().BeEmpty();
-        run.AnalyzerDiagnostics.Should().BeEmpty();
+        var fix = diagnostic.Properties["Fix"]!;
+        var start = int.Parse(diagnostic.Properties["FixStart"]!, System.Globalization.CultureInfo.InvariantCulture);
+        var length = int.Parse(diagnostic.Properties["FixLength"]!, System.Globalization.CultureInfo.InvariantCulture);
+        var fixedSource = source[..start] + fix + source[(start + length)..];
+
+        var after = await AnalyzerRun.RunAsync(new ErrorMatchedAgainstExceptionAnalyzer(), fixedSource, TestContext.Current.CancellationToken);
+        after.CompilerDiagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error || d.Id.StartsWith("CS86", System.StringComparison.Ordinal))
+            .Should().BeEmpty("the fix replaced '{0}' and gave:\n{1}", source.Substring(start, length), fixedSource);
+        after.AnalyzerDiagnostics.Should().BeEmpty();
     }
+
+    public static TheoryData<string> FiringMembers() =>
+    [
+        "public static string F(Error error) => error is DuplicateContactException d ? d.Message : \"\";",
+        "public static bool F(Error error) => error is DuplicateContactException;",
+        "public static bool F(Error e) => e is not (IOException or TimeoutException);",
+        "public static bool F(Result<int> r) => r.TryGetValue(out Error? e) && e is IOException { Message: \"x\" };",
+        "public static string F(Error e) => e switch { IOException x => x.Message, _ => e.Message };",
+        "public static string F(Error e) { switch (e) { case IOException x: return x.Message; default: return \"\"; } }",
+        "public static string F(Error e) { switch (e) { case IOException: return \"io\"; default: return \"\"; } }",
+        "public static bool F(object o) => (Error)o is IOException;",
+        "public static async System.Threading.Tasks.Task<bool> F(System.Threading.Tasks.Task<Error> t) => await t is IOException x && x.Message.Length > 0;",
+        "public static bool F(Error? e) => e is IOException;",
+        "public static bool F(Error? e) => e is not IOException;",
+        "public static string F(Error? e) => e switch { IOException x => x.Message, _ => \"\" };",
+    ];
 
     [Theory]
     [InlineData("public static bool F(Error error) => error.Exception is DuplicateContactException;")]

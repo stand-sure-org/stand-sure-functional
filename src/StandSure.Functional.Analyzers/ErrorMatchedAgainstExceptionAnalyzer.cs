@@ -1,7 +1,9 @@
 namespace StandSure.Functional.Analyzers;
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -70,9 +72,28 @@ internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
 
         var input = match.Input.ToString();
 
+        // In an `is`, the fix reads a member of the input: parenthesize anything that is not a primary expression
+        // (`(Error)o`, `await t`), and use `?.` when the input may be null, as the original test was null-safe.
+        var receiver = NeedsParentheses(match.Input) ? $"({input})" : input;
+        var mayBeNull = context.SemanticModel.GetTypeInfo(match.Input, context.CancellationToken).Nullability.FlowState == NullableFlowState.MaybeNull;
+        var fix = match.Fix(receiver + (mayBeNull ? "?" : string.Empty));
+
+        // The fix and the span it replaces travel with the diagnostic, for tests and a future code fix.
+        var properties = ImmutableDictionary.CreateRange(new[]
+        {
+            new KeyValuePair<string, string?>("Fix", fix),
+            new KeyValuePair<string, string?>("FixStart", match.Replaced.SpanStart.ToString(CultureInfo.InvariantCulture)),
+            new KeyValuePair<string, string?>("FixLength", match.Replaced.Span.Length.ToString(CultureInfo.InvariantCulture)),
+        });
+
         context.ReportDiagnostic(Diagnostic.Create(
-            Descriptors.ErrorMatchedAgainstException, match.Location, input, match.Fix(input)));
+            Descriptors.ErrorMatchedAgainstException, match.Location, properties, input, fix));
     }
+
+    private static bool NeedsParentheses(ExpressionSyntax input) => input is not (
+        IdentifierNameSyntax or GenericNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax
+        or ElementAccessExpressionSyntax or ParenthesizedExpressionSyntax or ConditionalAccessExpressionSyntax
+        or ThisExpressionSyntax or PostfixUnaryExpressionSyntax);
 
     /// <summary>The matched value, the tested pattern or type, where to report, and the fix for that position.</summary>
     private static Match? Describe(SyntaxNode node)
@@ -81,23 +102,23 @@ internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
         {
             // error is DuplicateContactException (a type test, CS0184)
             case BinaryExpressionSyntax { Left: { } left, Right: { } right }:
-                return new Match(left, right, node.GetLocation(), input => $"{input}.Exception is {right}");
+                return new Match(left, right, node.GetLocation(), node, receiver => $"{receiver}.Exception is {right}");
 
             // error is DuplicateContactException ex
             case IsPatternExpressionSyntax { Expression: { } expression, Pattern: { } pattern }:
-                return new Match(expression, pattern, pattern.GetLocation(), input => $"{input}.Exception is {pattern}");
+                return new Match(expression, pattern, pattern.GetLocation(), node, receiver => $"{receiver}.Exception is {pattern}");
 
             // error switch { IOException x => ... }
             case SwitchExpressionArmSyntax { Pattern: { } pattern, Parent: SwitchExpressionSyntax { GoverningExpression: { } governing } }:
-                return new Match(governing, pattern, pattern.GetLocation(), _ => $"{{ Exception: {pattern} }}");
+                return new Match(governing, pattern, pattern.GetLocation(), pattern, _ => $"{{ Exception: {pattern} }}");
 
             // case IOException x:
             case CasePatternSwitchLabelSyntax { Pattern: { } pattern, Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } }:
-                return new Match(switchStatement.Expression, pattern, pattern.GetLocation(), _ => $"{{ Exception: {pattern} }}");
+                return new Match(switchStatement.Expression, pattern, pattern.GetLocation(), pattern, _ => $"{{ Exception: {pattern} }}");
 
             // case IOException:  (a classic label naming a type)
             case CaseSwitchLabelSyntax { Value: { } value, Parent: SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement } }:
-                return new Match(switchStatement.Expression, value, value.GetLocation(), _ => $"{{ Exception: {value} }}");
+                return new Match(switchStatement.Expression, value, value.GetLocation(), value, _ => $"{{ Exception: {value} }}");
 
             default:
                 return null;
@@ -145,9 +166,14 @@ internal sealed class ErrorMatchedAgainstExceptionAnalyzer : DiagnosticAnalyzer
     private static bool IsError(ITypeSymbol? type, Types types) =>
         type is not null && SymbolEqualityComparer.Default.Equals(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), types.Error);
 
-    /// <summary>A match on a value: its input, the pattern or type tested, where to report, and the fix.</summary>
-    private sealed class Match(ExpressionSyntax input, SyntaxNode tested, Location location, Func<string, string> fix)
+    /// <summary>
+    /// A match on a value: its input, the pattern or type tested, where to report, the node the fix replaces, and the fix
+    /// built from the receiver text (the input, parenthesized and with <c>?</c> as needed; arms and labels ignore it).
+    /// </summary>
+    private sealed class Match(ExpressionSyntax input, SyntaxNode tested, Location location, SyntaxNode replaced, Func<string, string> fix)
     {
+        public SyntaxNode Replaced { get; } = replaced;
+
         public ExpressionSyntax Input { get; } = input;
 
         public SyntaxNode Tested { get; } = tested;
