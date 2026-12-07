@@ -91,8 +91,31 @@ and `CaseSwitchLabel`. The input is the matched expression's type. The pattern i
 
 | ID | Companion to | Shape | Check first |
 |---|---|---|---|
-| SSF1002 | CS1061 / CS0117 on `Result<T>`, `Option<T>`, `Error` | `result.Error`, `result.Value`, `error.Error` | Map each common guess to the real member |
+| SSF1002 | CS1061 on `Result<T>` | `result.Error`, `result.Failure` | Done: see below |
 | SSF1003 | CS0411 on `Match` / `Bind` | side-effect `Match`; `throw` branch; `Bind(() => ...)` | Do the side-effect overloads (v1.6) now cover the `List.Add` shape? |
+
+## SSF1002: `result.Error` on a `Result<T>`
+
+Re-checked against the library on 2026-12-07. The CS1061/CS0117 guesses on library types in the five harness runs:
+
+| Guess | Count | Outcome |
+|---|---|---|
+| `Unit.Default` | 22 | Compiles now: deprecated alias, SSF0001 |
+| `Result<T>.Error` | 14 | **SSF1002** |
+| `Error.Error`, `Error.Row`, `Error.Match` | 15 | Out of scope: the model lost track of its own types (an `Error` taken for its tuple or `Result`); no member name helps |
+| `Result<T>.Failure` | 1 | **SSF1002** |
+| `Error.WithMetadata` | 1 | Out of scope: one guess |
+
+`result.Value` is not covered. It binds (the untyped union payload, `object?`), so flagging it would break the companion
+rule. That belongs to an opt-in SSF2xxx rule, if anywhere.
+
+**Fires on:** a simple member access named `Error` or `Failure` whose receiver is a `Result<T>` value (by original
+definition), when the member does not bind. A receiver that names the type (`Result<int>.Failure(e)`, CS0117) is a
+static-factory guess, not a read, and is skipped. If it binds, for example through a consumer's extension member, there is no CS1061.
+
+**Message:** `Result<T> has no '{0}' member; read the failure with '{1}.TryGetValue(out Error? error)' (true when it failed),
+'var (value, error) = {1}' or '{1}.Match(onFailure: error => ..., onSuccess: value => ...)'`. This is a menu rather than a
+paste-in fix, so the diagnostic carries no fix span. Tests compile each named form.
 
 ## Testing
 

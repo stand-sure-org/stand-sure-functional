@@ -6,3 +6,4 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 SSF1001 | Usage | Warning | ErrorMatchedAgainstExceptionAnalyzer
+SSF1002 | Usage | Warning | ResultHasNoErrorMemberAnalyzer

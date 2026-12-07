@@ -62,4 +62,21 @@ public sealed class PackageConsumerTests
 
         build.Output.Should().Contain(compilerId).And.Contain("warning SSF1001").And.Contain(fix);
     }
+
+    [Fact]
+    public async Task Analyzer_ExplainsResultErrorMember_InTheBuildOutput()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static Error? Failure(Result<int> result) => result.Error;
+            }
+            """);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+
+        build.Output.Should().Contain("CS1061").And.Contain("warning SSF1002").And.Contain("result.TryGetValue(out Error? error)");
+    }
 }
