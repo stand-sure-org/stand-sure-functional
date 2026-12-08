@@ -83,13 +83,14 @@ cannot see behavior, so the rules below cover that.
 - **code:** `<member>.<kind>`, both snake_case (`FindOrder` + `NotFound` → `find_order.not_found`), a constant as
   `error.code` must be. The member is the nearest named method, local function, property or operator, without a
   trailing `Async`.
-- **message:** the exception constructor's first `string` argument; for an operand that is not a `new` (`throw ex;`),
+- **message:** the argument for the exception constructor's `message` parameter; for an operand that is not a `new` (`throw ex;`),
   `ex.Message`; otherwise `"<Member> failed."`.
 - `Error` is written as `Error` when that name means the library's type at the site (the package's global using),
   else `global::StandSure.Functional.Error`. (The simplifier keeps the full name inside a target-typed conditional.)
 - **Not offered:**
   - inside a `try` block with a catch that could catch the exception: a bare `catch`, or a catch type that is a base or
-    a subclass of the thrown type, including from a lambda or local function declared in that block (it may run there).
+    a subclass of the thrown type (or a type parameter). A throw in a lambda or local function counts every `try` in
+    the member, since it may be called from any of them.
     Turning that throw into a `return` would skip the handler.
   - a throw expression whose value is not the function's return (through parentheses, conditional branches and switch
     arms to an expression body, a `return` or a lambda body): `object o = c ? x : throw ...` would compile and keep the

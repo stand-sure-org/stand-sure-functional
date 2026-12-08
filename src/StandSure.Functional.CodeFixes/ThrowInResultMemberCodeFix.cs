@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -122,39 +123,53 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
     }
 
     /// <summary>
-    /// True when the throw sits in a <c>try</c> block whose catch could catch it: a bare catch, or a catch type that is a
-    /// base or a subclass of the thrown type. A <c>return</c> there would skip the handler. The search crosses lambdas and
-    /// local functions up to the member: one declared in a <c>try</c> may run there.
+    /// True when a <c>catch</c> in the member could catch the throw: a bare catch, or a catch type that is a base or a
+    /// subclass of the thrown type (or a type parameter). A <c>return</c> there would skip the handler. A throw directly
+    /// in the function counts the <c>try</c> blocks around it; a throw in a lambda or local function counts every
+    /// <c>try</c> in the member, since it may be called from any of them.
     /// </summary>
     private static bool CaughtLocally(SyntaxNode site, ITypeSymbol? thrown, SemanticModel model, CancellationToken cancellationToken)
     {
         var child = site;
+        var nested = false;
 
         for (var current = site.Parent; current is not null; child = current, current = current.Parent)
         {
-            if (current is MemberDeclarationSyntax)
+            if (current is MemberDeclarationSyntax member)
             {
-                return false;
+                return nested && member.DescendantNodes().OfType<TryStatementSyntax>()
+                    .Any(statement => CouldCatch(statement, thrown, model, cancellationToken));
             }
 
-            if (current is not TryStatementSyntax statement || child != statement.Block)
+            if (current is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
             {
-                continue;
+                nested = true;
             }
 
-            foreach (var clause in statement.Catches)
+            if (current is TryStatementSyntax statement && child == statement.Block
+                && CouldCatch(statement, thrown, model, cancellationToken))
             {
-                if (clause.Declaration is not { Type: { } type })
-                {
-                    return true;
-                }
+                return true;
+            }
+        }
 
-                var caught = model.GetTypeInfo(type, cancellationToken).Type;
+        return false;
+    }
 
-                if (thrown is null || caught is null || Related(thrown, caught))
-                {
-                    return true;
-                }
+    private static bool CouldCatch(TryStatementSyntax statement, ITypeSymbol? thrown, SemanticModel model, CancellationToken cancellationToken)
+    {
+        foreach (var clause in statement.Catches)
+        {
+            if (clause.Declaration is not { Type: { } type })
+            {
+                return true;
+            }
+
+            var caught = model.GetTypeInfo(type, cancellationToken).Type;
+
+            if (thrown is null || caught is null || Related(thrown, caught))
+            {
+                return true;
             }
         }
 
@@ -194,7 +209,8 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
         }
     }
 
-    private static bool Related(ITypeSymbol thrown, ITypeSymbol caught) => Derives(thrown, caught) || Derives(caught, thrown);
+    private static bool Related(ITypeSymbol thrown, ITypeSymbol caught) =>
+        thrown is ITypeParameterSymbol || caught is ITypeParameterSymbol || Derives(thrown, caught) || Derives(caught, thrown);
 
     private static bool Derives(ITypeSymbol type, ITypeSymbol baseType)
     {
@@ -210,7 +226,7 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
     }
 
     /// <summary>
-    /// The failure's message: the constructor's first <c>string</c> argument; <c>operand.Message</c> for an operand that
+    /// The failure's message: the argument for the constructor's <c>message</c> parameter; <c>operand.Message</c> for an operand that
     /// is not a <c>new</c>; else <c>"Member failed."</c>. <see langword="null"/> when a dropped argument or initializer
     /// has a side effect, since dropping it would change what runs.
     /// </summary>
@@ -225,18 +241,27 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
         }
 
         ExpressionSyntax? message = null;
-        var arguments = creation.ArgumentList?.Arguments ?? default;
+        var arguments = (model.GetOperation(creation, cancellationToken) as IObjectCreationOperation)?.Arguments ?? default;
 
-        foreach (var argument in arguments)
+        if (arguments.IsDefault && creation.ArgumentList is { Arguments.Count: > 0 })
         {
-            if (message is null
-                && model.GetTypeInfo(argument.Expression, cancellationToken).Type?.SpecialType == SpecialType.System_String)
+            return null;
+        }
+
+        foreach (var argument in arguments.IsDefault ? Enumerable.Empty<IArgumentOperation>() : arguments)
+        {
+            if (argument.Syntax is not ArgumentSyntax syntax)
             {
-                message = argument.Expression.WithoutTrivia();
+                continue; // a default value the call site does not write
+            }
+
+            if (message is null && argument.Parameter is { Name: "message", Type.SpecialType: SpecialType.System_String })
+            {
+                message = syntax.Expression.WithoutTrivia();
                 continue;
             }
 
-            if (HasSideEffect(argument.Expression))
+            if (HasSideEffect(syntax.Expression))
             {
                 return null;
             }
