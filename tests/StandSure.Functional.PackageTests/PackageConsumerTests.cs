@@ -140,7 +140,7 @@ public sealed class PackageConsumerTests
         }
     }
 
-    // The SSF2002 code fix ships in its own dll beside the analyzer. dotnet format loads both from the package the way
+    // The code fixes ship in their own dll beside the analyzer. dotnet format loads both from the package the way
     // the IDE does; the rewrite proves the shipped fix is found and runs.
     [Fact]
     public async Task CodeFix_FromThePackage_RewritesAThrow()
@@ -158,6 +158,41 @@ public sealed class PackageConsumerTests
 
         format.ExitCode.Should().Be(0, format.Output);
         consumer.Source().Should().Contain("""id > 0 ? id : Error.NotFound("find.not_found", "No order.");""", format.Output);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+        build.ExitCode.Should().Be(0, build.Output);
+    }
+
+    // The SSF2001 fix, from the same shipped dll: the try/catch becomes Try.Run with MapError, and the consumer still
+    // builds warning-free (the trailing ! included).
+    [Fact]
+    public async Task CodeFix_FromThePackage_RewritesATryCatch()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static Result<string> Read(string path)
+                {
+                    try
+                    {
+                        return System.IO.File.ReadAllText(path);
+                    }
+                    catch (System.IO.IOException ex)
+                    {
+                        return Error.Unavailable("read.io", ex.Message);
+                    }
+                }
+            }
+            """);
+
+        var format = await consumer.FormatAsync("SSF2001", TestContext.Current.CancellationToken);
+
+        format.ExitCode.Should().Be(0, format.Output);
+        consumer.Source().Should().Contain(
+            """return Try.Run(() => System.IO.File.ReadAllText(path)).MapError(error => error.Exception is System.IO.IOException ex ? Error.Unavailable("read.io", ex.Message) : error)!;""",
+            format.Output);
 
         var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
         build.ExitCode.Should().Be(0, build.Output);

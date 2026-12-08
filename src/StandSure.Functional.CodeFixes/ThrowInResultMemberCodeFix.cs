@@ -108,7 +108,7 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
         }
 
         var code = SnakeCase.From(name) + "." + SnakeCase.From(kind);
-        var error = ErrorCall(ErrorType(model, site.SpanStart), kind, code, message);
+        var error = ErrorCall(LibraryTypes.Name(model, site.SpanStart, "Error"), kind, code, message);
         SyntaxNode replacement = site is ThrowStatementSyntax throwStatement
             ? SyntaxFactory.ReturnStatement(
                 SyntaxFactory.Token(throwStatement.ThrowKeyword.LeadingTrivia, SyntaxKind.ReturnKeyword, throwStatement.ThrowKeyword.TrailingTrivia),
@@ -302,21 +302,6 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
         }).FirstOrDefault(n => n is not null);
 
         return name is { Length: > 5 } && name.EndsWith("Async", System.StringComparison.Ordinal) ? name.Substring(0, name.Length - 5) : name;
-    }
-
-    /// <summary>
-    /// <c>Error</c> when that name already means the library's type at <paramref name="position"/> (the global using
-    /// the package adds, say); otherwise the full name. The simplifier is not used: it keeps the full name inside a
-    /// target-typed conditional.
-    /// </summary>
-    private static TypeSyntax ErrorType(SemanticModel model, int position)
-    {
-        var library = model.Compilation.GetTypeByMetadataName("StandSure.Functional.Error");
-        var visible = model.LookupNamespacesAndTypes(position, name: "Error");
-
-        return library is not null && visible.Length == 1 && SymbolEqualityComparer.Default.Equals(visible[0], library)
-            ? SyntaxFactory.IdentifierName("Error")
-            : SyntaxFactory.ParseTypeName("global::StandSure.Functional.Error");
     }
 
     private static InvocationExpressionSyntax ErrorCall(TypeSyntax error, string kind, string code, ExpressionSyntax message)
