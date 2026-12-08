@@ -116,6 +116,9 @@ cannot see behavior, so the rules below cover that.
 - **The `!`:** `Try.Run` returns `Result<T?>`. Added only when `expr` is not a value type, the `Result`'s type argument
   is not annotated, and `expr`'s flow state is not-null. When it may be null the fix is not offered (the `Bind` form
   is a judgment call). An unneeded `!` compiles clean, so this rule, not the guard, keeps a real null from hiding.
+- **A `null` value is unchanged:** `return expr;` converts through `Result<T>(T value)` (the union conversion), and
+  `Try.Run` through `Result.Success(value)`, the same constructor; both keep `null` as a success. The value's type must
+  be the `T`, so the `Error` conversion (which wins for an `Error`-typed value) never applies.
 - **Title:** `Use Try.Run and MapError (changes which exceptions escape)`. Both directions: a typed catch let other
   exceptions through, which `Try` now captures; a catch-all caught cancellation and out-of-memory, which `Try` lets
   through. Fix All: document, project, solution.
