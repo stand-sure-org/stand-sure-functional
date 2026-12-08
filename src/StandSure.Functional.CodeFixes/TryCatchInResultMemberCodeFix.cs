@@ -31,6 +31,9 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
 
     private static readonly string[] ParameterNames = ["error", "failure", "err", "error1", "error2", "error3"];
 
+    // RunAsync's token parameter, unused: a lone '_' is a real parameter, so it too must not hide a name in use.
+    private static readonly string[] TokenNames = ["_", "ct", "token", "_1"];
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(DiagnosticIds.TryCatchInResultMember);
 
@@ -94,21 +97,27 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
             ? string.Empty
             : valueInfo.Nullability.FlowState == NullableFlowState.NotNull ? "!" : null;
         var catches = Catches(model, statement, cancellationToken);
+        var awaited = Awaited(model, value, cancellationToken);
 
+        // An await anywhere else (in a catch, below the top of the return, in the awaited task) cannot go in the
+        // non-async lambdas this writes; the guard rejects it (CS4034).
         if (bang is null || catches is null || DropsTrivia(statement, catches.SelectMany(c => c.Kept).Append(value)))
         {
             return null;
         }
 
         var parameter = ParameterNames.FirstOrDefault(name => IsFree(model, statement, name));
+        var token = TokenNames.FirstOrDefault(name => IsFree(model, statement, name));
 
-        if (parameter is null)
+        if (parameter is null || token is null)
         {
             return null;
         }
 
         var tryName = LibraryTypes.Name(model, statement.SpanStart, "Try");
-        var text = $"return {tryName}.Run(() => {Text(value)}).MapError({MapError(parameter, catches)}){bang};";
+        var text = awaited is null
+            ? $"return {tryName}.Run(() => {Text(value)}).MapError({MapError(parameter, catches)}){bang};"
+            : $"return await {tryName}.RunAsync({token} => {Text(awaited.Task)}).MapErrorAsync({MapError(parameter, catches)}){awaited.Configure};";
         var replacement = SyntaxFactory.ParseStatement(text)
             .WithLeadingTrivia(statement.GetLeadingTrivia())
             .WithTrailingTrivia(statement.GetTrailingTrivia());
@@ -120,17 +129,51 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
     }
 
     /// <summary>
-    /// The <c>T</c> of the <c>Result&lt;T&gt;</c> the enclosing function returns; <see langword="null"/> when it returns
-    /// anything else (a task of one included: the fix is synchronous only) or is <c>async</c>.
+    /// The <c>T</c> of the <c>Result&lt;T&gt;</c> a <c>return</c> in the enclosing function gives: its return type, or
+    /// for an <c>async</c> function the <c>Task</c>'s or <c>ValueTask</c>'s type argument. <see langword="null"/> for
+    /// anything else, a non-<c>async</c> function returning a task of one included.
     /// </summary>
     private static ITypeSymbol? ResultValueType(SemanticModel model, SyntaxNode statement, CancellationToken cancellationToken)
     {
-        var result = model.Compilation.GetTypeByMetadataName("StandSure.Functional.Result`1");
+        if (model.GetEnclosingSymbol(statement.SpanStart, cancellationToken) is not IMethodSymbol { ReturnsByRef: false, ReturnsByRefReadonly: false } method)
+        {
+            return null;
+        }
 
-        return model.GetEnclosingSymbol(statement.SpanStart, cancellationToken) is IMethodSymbol { IsAsync: false, ReturnsByRef: false, ReturnsByRefReadonly: false } method
-               && method.ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } returnType
-               && SymbolEqualityComparer.Default.Equals(returnType.OriginalDefinition, result)
-            ? returnType.TypeArguments[0]
+        var returned = method.IsAsync ? TypeArgumentOf(method.ReturnType, model, "System.Threading.Tasks.Task`1", "System.Threading.Tasks.ValueTask`1") : method.ReturnType;
+
+        return returned is null ? null : TypeArgumentOf(returned, model, "StandSure.Functional.Result`1");
+    }
+
+    private static ITypeSymbol? TypeArgumentOf(ITypeSymbol type, SemanticModel model, params string[] metadataNames) =>
+        type is INamedTypeSymbol { TypeArguments.Length: 1 } named
+        && metadataNames.Any(name => SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, model.Compilation.GetTypeByMetadataName(name)))
+            ? named.TypeArguments[0]
+            : null;
+
+    /// <summary>
+    /// For <c>await task</c> or <c>await task.ConfigureAwait(x)</c> where <c>task</c> is a <c>Task&lt;T&gt;</c>: the task, and the <c>.ConfigureAwait(x)</c> to put back at the end of the chain.
+    /// <see langword="null"/> otherwise (a <c>ValueTask</c> included: <c>RunAsync</c> takes a <c>Task</c>).
+    /// </summary>
+    private static AwaitedTask? Awaited(SemanticModel model, ExpressionSyntax value, CancellationToken cancellationToken)
+    {
+        if (value is not AwaitExpressionSyntax { Expression: var task })
+        {
+            return null;
+        }
+
+        var configure = string.Empty;
+
+        if (task is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" } access, ArgumentList.Arguments.Count: 1 } invocation)
+        {
+            configure = $".ConfigureAwait({Text(invocation.ArgumentList.Arguments[0])})";
+            task = access.Expression;
+        }
+
+        var type = model.GetTypeInfo(task, cancellationToken).Type;
+
+        return type is not null && TypeArgumentOf(type, model, "System.Threading.Tasks.Task`1") is not null
+            ? new AwaitedTask(task, configure)
             : null;
     }
 
@@ -258,6 +301,13 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
         }
 
         return false;
+    }
+
+    private sealed class AwaitedTask(ExpressionSyntax task, string configure)
+    {
+        public ExpressionSyntax Task { get; } = task;
+
+        public string Configure { get; } = configure;
     }
 
     private sealed class Catch(TypeSyntax? type, string? identifier, ExpressionSyntax? filter, ExpressionSyntax returned)
