@@ -75,6 +75,27 @@ public sealed class TryCatchInResultMemberCodeFixTests
     [InlineData( // an outer name 'error' used in a catch: the lambda parameter must not shadow it
         "public static Result<int> Parse(string s, Error error) { try { return int.Parse(s); } catch (FormatException) { return error; } }",
         "public static Result<int> Parse(string s, Error error) { return Try.Run(() => int.Parse(s)).MapError(failure => failure.Exception is FormatException ? error : failure); }")]
+    [InlineData( // async: an awaited Task becomes Try.RunAsync with MapErrorAsync
+        "public static async Task<Result<int>> ParseAsync(string s) { try { return await LoadAsync(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));",
+        "public static async Task<Result<int>> ParseAsync(string s) { return await Try.RunAsync(_ => LoadAsync(s)).MapErrorAsync(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));")]
+    [InlineData( // ConfigureAwait moves to the end of the chain
+        "public static async Task<Result<int>> ParseAsync(string s) { try { return await LoadAsync(s).ConfigureAwait(false); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));",
+        "public static async Task<Result<int>> ParseAsync(string s) { return await Try.RunAsync(_ => LoadAsync(s)).MapErrorAsync(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error).ConfigureAwait(false); } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));")]
+    [InlineData( // a ValueTask member
+        "public static async ValueTask<Result<int>> ParseAsync(string s) { try { return await LoadAsync(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));",
+        "public static async ValueTask<Result<int>> ParseAsync(string s) { return await Try.RunAsync(_ => LoadAsync(s)).MapErrorAsync(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));")]
+    [InlineData( // async with a reference type: RunAsync returns Result<T>, so no !
+        "public static async Task<Result<string>> ReadAsync(string p) { try { return await File.ReadAllTextAsync(p); } catch (IOException ex) { return Error.Unavailable(\"read.io\", ex.Message); } }",
+        "public static async Task<Result<string>> ReadAsync(string p) { return await Try.RunAsync(_ => File.ReadAllTextAsync(p)).MapErrorAsync(error => error.Exception is IOException ex ? Error.Unavailable(\"read.io\", ex.Message) : error); }")]
+    [InlineData( // a local named _ used in the task: RunAsync's parameter must not shadow it
+        "public static async Task<Result<int>> ParseAsync(string s) { int _ = 1; try { return await AddAsync(s, _); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> AddAsync(string s, int n) => Task.FromResult(int.Parse(s) + n);",
+        "public static async Task<Result<int>> ParseAsync(string s) { int _ = 1; return await Try.RunAsync(ct => AddAsync(s, _)).MapErrorAsync(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); } static Task<int> AddAsync(string s, int n) => Task.FromResult(int.Parse(s) + n);")]
+    [InlineData( // a sync fix needs no token name, so names taken for one do not block it
+        "public static Result<int> Parse(string s, int _, int ct, int token, int _1) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }",
+        "public static Result<int> Parse(string s, int _, int ct, int token, int _1) { return Try.Run(() => int.Parse(s)).MapError(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); }")]
+    [InlineData( // an async member whose try returns a plain value: the sync form
+        "public static async Task<Result<int>> ParseAsync(string s) { await Task.Yield(); try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }",
+        "public static async Task<Result<int>> ParseAsync(string s) { await Task.Yield(); return Try.Run(() => int.Parse(s)).MapError(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); }")]
     [InlineData( // the try after other statements, across lines
         "public static Result<int> Parse(string s)\n    {\n        var t = s.Trim();\n        try\n        {\n            return int.Parse(t);\n        }\n        catch (FormatException)\n        {\n            return Error.Validation(\"a\", \"b\");\n        }\n    }",
         "public static Result<int> Parse(string s)\n    {\n        var t = s.Trim();\n        return Try.Run(() => int.Parse(t)).MapError(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error);\n    }")]
@@ -119,8 +140,14 @@ public sealed class TryCatchInResultMemberCodeFixTests
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (AggregateException) { return Error.Unavailable(\"c\", \"d\"); } }")]
     [InlineData( // out of memory
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (OutOfMemoryException) { return Error.Unavailable(\"c\", \"d\"); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }")]
-    [InlineData( // an async member: the sync fix only
-        "public static async Task<Result<int>> ParseAsync(string s) { await Task.Yield(); try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }")]
+    [InlineData( // await below the top of the return
+        "public static async Task<Result<int>> ParseAsync(string s) { try { return await LoadAsync(s) + 1; } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s));")]
+    [InlineData( // an awaited ValueTask (RunAsync takes a Task)
+        "public static async Task<Result<int>> ParseAsync(string s) { try { return await LoadValueAsync(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static ValueTask<int> LoadValueAsync(string s) => new(int.Parse(s));")]
+    [InlineData( // an await in a catch (MapErrorAsync's map here is synchronous)
+        "public static async Task<Result<int>> ParseAsync(string s) { try { return await LoadAsync(s); } catch (FormatException) { return await ErrorAsync(); } } static Task<int> LoadAsync(string s) => Task.FromResult(int.Parse(s)); static Task<Error> ErrorAsync() => Task.FromResult(Error.Validation(\"a\", \"b\"));")]
+    [InlineData( // an awaited value that may be null, into a Result whose type is not nullable
+        "public static async Task<Result<string>> FindAsync(string s) { try { return await LookupAsync(s); } catch (IOException) { return Error.Unavailable(\"a\", \"b\"); } } static Task<string?> LookupAsync(string s) => Task.FromResult<string?>(null);")]
     [InlineData( // the returned value's type is not the Result's (int into Result<long>)
         "public static Result<long> Parse(string s) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }")]
     [InlineData( // the returned value is already a Result

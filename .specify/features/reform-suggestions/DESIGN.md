@@ -1,9 +1,9 @@
 # Design: Reform suggestions (SSF2xxx)
 
-**Version:** 1.3
+**Version:** 1.4
 **Date:** 2026-12-08
 **Changes:** 1.0 SSF2001 and SSF2002. 1.1 own category; SSF2001 forms for reference types and tasks. 1.2 code fixes
-(second assembly; SSF2002 fix in PLAN PR 2, SSF2001 in PR 3). 1.3 the SSF2001 fix designed.
+(second assembly; SSF2002 fix in PLAN PR 2, SSF2001 in PR 3). 1.3 the SSF2001 fix designed. 1.4 the SSF2001 fix in `async` members.
 
 ## Where the rules live
 
@@ -123,8 +123,16 @@ cannot see behavior, so the rules below cover that.
 - **Title:** `Use Try.Run and MapError (changes which exceptions escape)`. Both directions: a typed catch let other
   exceptions through, which `Try` now captures; a catch-all caught cancellation and out-of-memory, which `Try` lets
   through. Fix All: document, project, solution.
+- **`async` members (1.4):** the `T` is the `Task<Result<T>>`'s or `ValueTask<Result<T>>`'s. A try block of
+  `return await task;`, where `task` is a `Task<T>` (with `.ConfigureAwait(x)` or not), becomes `return await
+  Try.RunAsync(_ => task).MapErrorAsync(...)`, the `ConfigureAwait` moved to the end of the chain. The token parameter is
+  unused; it is `_` unless that name is in use (a lone `_` is a real parameter, so it could shadow a local), then `ct`.
+  `RunAsync` returns `Result<T>`, so no `!`; the null rule still applies (a maybe-null value into a non-nullable `T`
+  would infer `T?`, CS8619). A try block returning a value with no `await` gets the sync `Try.Run` form. Any other
+  `await` (a `ValueTask`, an `await` below the top of the `return`, one in a `catch`) is rejected by the guard (CS4034
+  in the non-`async` lambdas), not by a separate check.
 - **Not offered:**
-  - a function that is `async`, returns by reference, or returns anything but `Result<T>` (tasks included: sync only);
+  - a function that returns by reference, or returns anything but `Result<T>` (or, `async`, a task of one);
   - `expr`'s natural type is not the `T` (`int` into `Result<long>`, a `Result`, a target-typed `new()`);
   - a catch of the `OperationCanceledException` family or `OutOfMemoryException`: `Try` never hands them to `MapError`,
     so the arm is dead and a handled cancellation would start escaping. This includes `catch (OperationCanceledException)

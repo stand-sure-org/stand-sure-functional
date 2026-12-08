@@ -1,8 +1,8 @@
 # Plan: Reform suggestions
 
-**Version:** 1.2
+**Version:** 1.3
 **Date:** 2026-12-08
-**Changes:** 1.1 code fixes split into PR 2 (SSF2002 fix, the assembly) and PR 3 (SSF2001 fix). 1.2 PR 2 done (#68).
+**Changes:** 1.1 code fixes split into PR 2 (SSF2002 fix, the assembly) and PR 3 (SSF2001 fix). 1.2 PR 2 done (#68). 1.3 PR 3 done (#69); PR 4, the SSF2001 fix in `async` members.
 
 ## PR 1: SSF2001 and SSF2002, messages only (complexity 5)
 
@@ -36,3 +36,10 @@ only when the body's value is not null by flow state. Design in DESIGN 1.3.
 2. The fix; a shared `LibraryTypes` lookup for `Error` and `Try`.
 3. Package test: `dotnet format analyzers --diagnostics SSF2001` on the packed package.
 4. Docs: DESIGN 1.3, SSF2001.md, README.
+
+PR 3 is done (#69).
+
+## PR 4: the SSF2001 fix in `async` members (complexity 3)
+
+Owner agreed, 2026-12-08. `return await task;` (a `Task<T>`, `ConfigureAwait` kept) becomes `Try.RunAsync` with
+`MapErrorAsync`; a non-awaiting try block in an `async` member gets the sync form. DESIGN 1.4.
