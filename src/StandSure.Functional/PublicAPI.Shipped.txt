@@ -166,3 +166,6 @@ static StandSure.Functional.ResultTaskExtensions.TapAsync<T>(this System.Threadi
 static StandSure.Functional.ResultTaskExtensions.TapAsync<T>(this System.Threading.Tasks.Task<StandSure.Functional.Result<T>>! source, System.Func<T, System.Threading.Tasks.Task?>! action) -> System.Threading.Tasks.Task<StandSure.Functional.Result<T>>!
 static StandSure.Functional.ResultTaskExtensions.TapErrorAsync<T>(this System.Threading.Tasks.Task<StandSure.Functional.Result<T>>! source, System.Action<StandSure.Functional.Error!>! action) -> System.Threading.Tasks.Task<StandSure.Functional.Result<T>>!
 static StandSure.Functional.ResultTaskExtensions.TapErrorAsync<T>(this System.Threading.Tasks.Task<StandSure.Functional.Result<T>>! source, System.Func<StandSure.Functional.Error!, System.Threading.Tasks.Task?>! action) -> System.Threading.Tasks.Task<StandSure.Functional.Result<T>>!
+StandSure.Functional.WrapWithAttribute
+StandSure.Functional.WrapWithAttribute.WrapWithAttribute(System.Type! wrapper) -> void
+StandSure.Functional.WrapWithAttribute.Wrapper.get -> System.Type!
