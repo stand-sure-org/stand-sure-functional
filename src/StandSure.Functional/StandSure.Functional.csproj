@@ -85,10 +85,22 @@ $([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../docs/llm-api-s
     <ProjectReference Include="../StandSure.Functional.Analyzers/StandSure.Functional.Analyzers.csproj"
                       ReferenceOutputAssembly="false"
                       PrivateAssets="all" />
+    <!-- IDE code fixes for SSF2xxx, packed beside the analyzer (.specify/features/reform-suggestions, "Code fixes"). -->
+    <ProjectReference Include="../StandSure.Functional.CodeFixes/StandSure.Functional.CodeFixes.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
   </ItemGroup>
 
   <Target Name="PackAgentAnalyzer" Condition=" '$(TargetFramework)' == 'net11.0' ">
     <MSBuild Projects="../StandSure.Functional.Analyzers/StandSure.Functional.Analyzers.csproj"
+             Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework">
+      <Output TaskParameter="TargetOutputs" ItemName="AgentAnalyzerAssembly" />
+    </MSBuild>
+
+    <!-- Only the code-fix dll: Workspaces comes with the IDE or dotnet format that loads it, never from the package. -->
+    <MSBuild Projects="../StandSure.Functional.CodeFixes/StandSure.Functional.CodeFixes.csproj"
              Targets="GetTargetPath"
              Properties="Configuration=$(Configuration)"
              RemoveProperties="TargetFramework">

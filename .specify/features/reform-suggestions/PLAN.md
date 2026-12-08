@@ -1,7 +1,8 @@
 # Plan: Reform suggestions
 
-**Version:** 1.0
-**Date:** 2026-12-07
+**Version:** 1.1
+**Date:** 2026-12-08
+**Changes:** 1.1 code fixes split into PR 2 (SSF2002 fix, the assembly) and PR 3 (SSF2001 fix).
 
 ## PR 1: SSF2001 and SSF2002, messages only (complexity 5)
 
@@ -11,8 +12,19 @@
    raising them, both appear.
 4. Help pages, README (narrow the SSF1xxx sentence, add SSF2xxx), functional-core DESIGN ID table, CLAUDE.md layout.
 
-## Later
+PR 1 is done (#65).
 
-- Code fixes in a second assembly (`Microsoft.CodeAnalysis.Workspaces`, same Roslyn 4.14), packed beside the analyzer.
-  The SSF2002 fix is mechanical (a placeholder code); the SSF2001 fix must say in its title that it changes which
-  exceptions escape.
+## PR 2: the code-fix assembly and the SSF2002 fix (complexity 8)
+
+1. Red: code-fix runner (`AdhocWorkspace`), SSF2002 fix cases (statement, expression, code and message forms, each
+   "not offered" case, Fix All), id constants pinned to `Descriptors`.
+2. `src/StandSure.Functional.CodeFixes` (Workspaces 4.14), the analyzer passes the `Error` kind in `Properties`, the fix.
+3. Pack it beside the analyzer; package tests: the dll is in the package, a consumer still builds warning-free, and
+   `dotnet format analyzers` applies the fix.
+4. Docs: DESIGN 1.2, SSF2002.md (when the fix is offered), README, CLAUDE.md layout.
+
+## PR 3: the SSF2001 fix (complexity 8)
+
+The narrow shape in DESIGN; the title says it changes which exceptions escape (both directions: a typed catch let
+others through, which `Try` now captures; a catch-all swallowed cancellation, which `Try` lets through). A trailing `!`
+only when the body's value is not null by flow state.

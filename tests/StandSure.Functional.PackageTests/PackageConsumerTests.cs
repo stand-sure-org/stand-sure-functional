@@ -140,6 +140,29 @@ public sealed class PackageConsumerTests
         }
     }
 
+    // The SSF2002 code fix ships in its own dll beside the analyzer. dotnet format loads both from the package the way
+    // the IDE does; the rewrite proves the shipped fix is found and runs.
+    [Fact]
+    public async Task CodeFix_FromThePackage_RewritesAThrow()
+    {
+        using var consumer = ConsumerProject.Create("""
+            namespace Consumer;
+
+            public static class Probe
+            {
+                public static Result<int> Find(int id) => id > 0 ? id : throw new System.Collections.Generic.KeyNotFoundException("No order.");
+            }
+            """);
+
+        var format = await consumer.FormatAsync("SSF2002", TestContext.Current.CancellationToken);
+
+        format.ExitCode.Should().Be(0, format.Output);
+        consumer.Source().Should().Contain("""id > 0 ? id : Error.NotFound("find.not_found", "No order.");""", format.Output);
+
+        var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
+        build.ExitCode.Should().Be(0, build.Output);
+    }
+
     // [WrapWith] (plan step 5): the generator in the package writes the partial method's body, which calls the wrapper
     // around <Name>Core. Without the generator, Place has no implementation (CS8795). That the wrapper runs is checked
     // in-memory by WrapWithGeneratorTests; this checks the packed generator loads and its output builds warning-free.

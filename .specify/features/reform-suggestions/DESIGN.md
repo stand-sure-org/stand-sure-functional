@@ -1,8 +1,9 @@
 # Design: Reform suggestions (SSF2xxx)
 
-**Version:** 1.1
-**Date:** 2026-12-07
-**Changes:** 1.0 SSF2001 and SSF2002. 1.1 own category; SSF2001 forms for reference types and tasks.
+**Version:** 1.2
+**Date:** 2026-12-08
+**Changes:** 1.0 SSF2001 and SSF2002. 1.1 own category; SSF2001 forms for reference types and tasks. 1.2 code fixes
+(second assembly; SSF2002 fix in PLAN PR 2, SSF2001 in PR 3).
 
 ## Where the rules live
 
@@ -57,9 +58,60 @@ the constructor, not in the member.
 → `Forbidden`, `TimeoutException` → `Unavailable`, `FormatException`/`ValidationException` (by name) → `Validation`,
 otherwise `Unexpected`.
 
+## Code fixes (1.2)
+
+### Where they live
+
+`src/StandSure.Functional.CodeFixes` (netstandard2.0, `Microsoft.CodeAnalysis.CSharp.Workspaces` 4.14, the analyzer's
+Roslyn). The analyzer assembly must not reference Workspaces (RS1038), so the fixes ship as a second dll packed beside it
+at `analyzers/dotnet/cs/`. The compiler finds no analyzer in it and never loads Workspaces; the IDE and `dotnet format`
+load both. The fix assembly does not reference the analyzer assembly: diagnostic ids are constants (a test pins them to
+`Descriptors`), and what the fix needs from the analyzer travels in `Diagnostic.Properties` (SSF2002 passes the `Error`
+factory name, so the mapping lives in one place).
+
+### The guard every fix shares
+
+A fix is offered only when the rewritten member has no error or warning the original did not have (compared by id over
+the member's span, SSF ids excluded). That rules out what syntax cannot see: a `return` inside `finally` (CS0157), a
+throw expression that is not target-typed (`x ?? throw ...`, CS0019), a captured `ref` local, a name collision. It
+cannot see behavior, so the rules below cover that.
+
+### SSF2002: `throw` → `return Error.X(...)`
+
+- `throw new KeyNotFoundException($"No order {id}.");` becomes `return Error.NotFound("find.not_found", $"No order {id}.");`.
+  A throw expression is replaced in place (`cond ? order : Error.NotFound(...)`, target-typed to the `Result`).
+- **code:** `<member>.<kind>`, both snake_case (`FindOrder` + `NotFound` → `find_order.not_found`), a constant as
+  `error.code` must be. The member is the nearest named method, local function, property or operator, without a
+  trailing `Async`.
+- **message:** the argument for the exception constructor's `message` parameter; for an operand that is not a `new` (`throw ex;`),
+  `ex.Message`; otherwise `"<Member> failed."`.
+- `Error` is written as `Error` when that name means the library's type at the site (the package's global using),
+  else `global::StandSure.Functional.Error`. (The simplifier keeps the full name inside a target-typed conditional.)
+- **Not offered:**
+  - inside a `try` block with a catch that could catch the exception: a bare `catch`, or a catch type that is a base or
+    a subclass of the thrown type (or a type parameter). A throw in a lambda or local function counts every `try` in
+    the member, since it may be called from any of them.
+    Turning that throw into a `return` would skip the handler.
+  - a throw expression whose value is not the function's return (through parentheses, conditional branches and switch
+    arms to an expression body, a `return` or a lambda body): `object o = c ? x : throw ...` would compile and keep the
+    `Error` as a value.
+  - when a dropped constructor argument (other than the message) has a side effect: an invocation, `new`, assignment,
+    `await`, increment or decrement.
+  - when the guard above fails.
+- Title: `Return Error.NotFound instead of throwing`. Fix All: document, project, solution.
+
+### SSF2001 (PLAN PR 3)
+
+`try`/`catch` → `Try.Run(...).MapError(...)` for the narrow shape only (a `try` block that is one `return`, catches that
+each `return` an `Error`). The title says it changes which exceptions escape. Designed in PR 3.
+
 ## Testing
 
 - Analyzer tests (in-memory, hand-rolled runner): firing and skipped cases for each rule; nested lambdas; async; the
   consumer's own `Result`; broken code never throws (AD0001).
 - Package test: a consumer with `TreatWarningsAsErrors` and a `try`/`catch` in a `Result` method builds, and SSF2001 is
   not in the output. With `dotnet_diagnostic.SSF2001.severity = warning` in `.editorconfig`, it is.
+- Code-fix tests (hand-rolled, `AdhocWorkspace`, no `CodeFix.Testing`, which downloads reference assemblies): the fixed
+  text for each shape, and that it compiles with no new diagnostics; every "not offered" case; Fix All.
+- Package test: `dotnet format analyzers --diagnostics SSF2002 --severity info` on a consumer of the packed package
+  rewrites the throw, which proves the shipped dll is found and loads.

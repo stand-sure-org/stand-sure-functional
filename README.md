@@ -135,6 +135,8 @@ In the IDE, `SSF2xxx` suggestions (Info: never in build output, never a build fa
 ([`SSF2001`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF2001.md)) or a
 `throw` ([`SSF2002`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/diagnostics/SSF2002.md))
 inside a member that returns a `Result`. Raise them to warnings in `.editorconfig` to show them to an agent.
+SSF2002 has a code fix (the light bulb, or `dotnet format analyzers --diagnostics SSF2002 --severity info`) that turns the
+`throw` into a returned `Error`.
 
 Give the agent a C# language server (LSP) when the tool supports one. It sees inferred types (such as the
 `Result<T?>` that `Try.Run` returns for a reference type), nullable warnings as it edits, and the `SSF2xxx` suggestions

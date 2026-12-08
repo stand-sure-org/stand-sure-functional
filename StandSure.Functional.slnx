@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/StandSure.Functional/StandSure.Functional.csproj" />
     <Project Path="src/StandSure.Functional.Analyzers/StandSure.Functional.Analyzers.csproj" />
+    <Project Path="src/StandSure.Functional.CodeFixes/StandSure.Functional.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/StandSure.Functional.Tests/StandSure.Functional.Tests.csproj" />

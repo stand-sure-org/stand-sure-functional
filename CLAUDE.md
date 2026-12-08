@@ -16,8 +16,9 @@ dotnet test --filter-method "*Unit*"   # focused run
 ```
 src/StandSure.Functional/                  the library (PublicAPI.Shipped/Unshipped.txt tracked here)
 src/StandSure.Functional.Analyzers/        SSF1xxx rules, SSF2xxx Info suggestions, [WrapWith] generator + SSF3xxx (netstandard2.0, Roslyn 4.14), packed into the library's .nupkg
+src/StandSure.Functional.CodeFixes/        SSF2xxx IDE code fixes (Workspaces 4.14; must not be referenced by the analyzer, RS1038), packed beside it
 tests/StandSure.Functional.Tests/          xUnit v3 + AwesomeAssertions
-tests/StandSure.Functional.Analyzers.Tests/  analyzer rules, in-memory compile (no network)
+tests/StandSure.Functional.Analyzers.Tests/  analyzer rules and code fixes, in-memory compile/workspace (no network)
 tests/StandSure.Functional.ApprovalTests/  public API snapshot
 benchmarks/StandSure.Functional.Benchmarks/
 harness/ModelHarness/  harness/tasks/ (NN-slug: task.md, Fixture.cs, Probe.cs)  harness/prompts/  harness/results/

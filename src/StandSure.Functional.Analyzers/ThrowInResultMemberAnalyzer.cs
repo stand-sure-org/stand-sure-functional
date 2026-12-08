@@ -15,6 +15,12 @@ using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class ThrowInResultMemberAnalyzer : DiagnosticAnalyzer
 {
+    /// <summary>
+    /// The diagnostic property holding the <c>Error</c> factory name (<c>NotFound</c>), read by the code fix so the
+    /// mapping lives in one place. The code-fix assembly repeats the key; a test pins the two together.
+    /// </summary>
+    public const string ErrorKindProperty = "ErrorKind";
+
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         ImmutableArray.Create(Descriptors.ThrowInResultMember);
@@ -77,7 +83,9 @@ internal sealed class ThrowInResultMemberAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(Descriptors.ThrowInResultMember, context.Node.GetLocation(), name, Kind(type, types)));
+        var kind = Kind(type, types);
+        var properties = ImmutableDictionary<string, string?>.Empty.Add(ErrorKindProperty, kind);
+        context.ReportDiagnostic(Diagnostic.Create(Descriptors.ThrowInResultMember, context.Node.GetLocation(), properties, name, kind));
     }
 
     /// <summary>
