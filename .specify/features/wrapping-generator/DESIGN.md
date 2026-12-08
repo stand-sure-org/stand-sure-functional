@@ -1,9 +1,9 @@
 # Design: `[WrapWith]`, compile-time method wrapping
 
-**Version:** 1.3
+**Version:** 1.4
 **Date:** 2026-12-07
 **Changes:** 1.0 first version (owner: continuous, user-supplied wrappers). 1.1 equatable models, honest
-severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap). 1.2 SSF3xxx reported by the generator; unique hint names. 1.3 review fixes: case-safe hint names, `@` escaping, pointers, hand-written implementations.
+severity for SSF3xxx, signature-copy rules, `Core` naming for async names, tuple literals (no arity cap). 1.2 SSF3xxx reported by the generator; unique hint names. 1.3 review fixes: case-safe hint names, `@` escaping, pointers, hand-written implementations. 1.4 `Task<T>` through `InvokeAsync` (PR 2).
 
 ## What the user writes
 
@@ -77,7 +77,8 @@ Supported:
 - Instance and static methods on classes and records (`partial`, nested types included, every containing type
   `partial`), any accessibility, generic methods and generic containing types.
 - Any number of parameters passed by value, including `params`.
-- Return type `T` (any non-void, non-ref type); `Task<T>` through `InvokeAsync` (PR 2).
+- Return type `T` (any non-void, non-ref type); `Task<T>` through `InvokeAsync` (PR 2). The generated method is not
+  `async`: it returns the wrapper's task, and the wrapper owns the await.
 
 Not supported in v1 (reported, see below): `void` (including classic `partial void`), `Task`, `ValueTask`/`ValueTask<T>`,
 `ref`/`out`/`in`/`scoped` parameters, `ref struct` parameters (`Span<T>` cannot go in a tuple), `ref` returns, pointers, methods on

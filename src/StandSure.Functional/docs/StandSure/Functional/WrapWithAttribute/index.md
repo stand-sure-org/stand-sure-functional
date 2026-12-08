@@ -20,6 +20,11 @@ The wrapper contract is
             call `next(state)` to run the body; `member` is `"Type.Method"`. Every caller goes through the wrapper,
             from any project, with no reflection and no closure.
 
+A method returning `Task<T>` calls
+            `static Task<TResult> InvokeAsync<TState, TResult>(TState state, Func<TState, Task<TResult>> next, string member)`
+            instead, which awaits `next(state)`. The generated method is not [async](https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/async 'https://docs\.microsoft\.com/en\-us/dotnet/csharp/language\-reference/keywords/async'); it returns the
+            wrapper's task.
+
 The attribute is a build-time marker: it is not emitted into compiled metadata. Misuse is reported as SSF3001
             to SSF3003.
 
@@ -29,4 +34,4 @@ The attribute is a build-time marker: it is not emitted into compiled metadata. 
 
 | Properties | |
 | :--- | :--- |
-| [Wrapper](Wrapper.md 'StandSure\.Functional\.WrapWithAttribute\.Wrapper') | Gets the type whose static `Invoke` method wraps each call\. |
+| [Wrapper](Wrapper.md 'StandSure\.Functional\.WrapWithAttribute\.Wrapper') | Gets the type whose static `Invoke` \(or `InvokeAsync`\) method wraps each call\. |

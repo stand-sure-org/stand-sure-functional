@@ -157,7 +157,11 @@ internal sealed class WrapWithGenerator : IIncrementalGenerator
         var arguments = string.Join(", ", method.IsStatic ? reads : reads.Skip(1));
         var call = $"{target}.{Escape(coreName)}{TypeParameters(method.TypeParameters)}({arguments})";
 
-        return $"{wrapper.ToDisplayString(TypeFormat)}.Invoke({state}, static __state => {call}, \"{member}\")";
+        // Task<T> goes to InvokeAsync, which receives the task-returning body and owns the await; the generated method
+        // is not async, so it returns the wrapper's task as is.
+        var invoke = WrapTargetCheck.ReturnsTaskOfT(method) ? "InvokeAsync" : "Invoke";
+
+        return $"{wrapper.ToDisplayString(TypeFormat)}.{invoke}({state}, static __state => {call}, \"{member}\")";
     }
 
     private static string Render(WrapTargetModel model)

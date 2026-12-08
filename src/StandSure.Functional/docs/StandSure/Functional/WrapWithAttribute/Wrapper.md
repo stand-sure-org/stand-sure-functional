@@ -3,7 +3,7 @@
 
 ## WrapWithAttribute\.Wrapper Property
 
-Gets the type whose static `Invoke` method wraps each call\.
+Gets the type whose static `Invoke` \(or `InvokeAsync`\) method wraps each call\.
 
 ```csharp
 public System.Type Wrapper { get; }
