@@ -93,6 +93,20 @@ public sealed class PackageContentTests
         package.Entries.Select(e => e.FullName).Should().Contain("analyzers/dotnet/cs/StandSure.Functional.Analyzers.dll");
     }
 
+    // The SSF2xxx code fixes ship beside the analyzer; Workspaces and Roslyn come from the IDE or dotnet format, never the
+    // package.
+    [Fact]
+    public void Package_ShipsTheCodeFixesBesideTheAnalyzer_AndNoRoslyn()
+    {
+        using var package = ZipFile.OpenRead(ConsumerProject.LatestPackage().FullName);
+
+        package.Entries.Where(e => e.FullName.StartsWith("analyzers/", StringComparison.Ordinal))
+            .Select(e => e.FullName)
+            .Should().BeEquivalentTo(
+                "analyzers/dotnet/cs/StandSure.Functional.Analyzers.dll",
+                "analyzers/dotnet/cs/StandSure.Functional.CodeFixes.dll");
+    }
+
     // Bundling the analyzer must not turn it, or Roslyn, into a NuGet dependency of the core package.
     [Fact]
     public void Nuspec_ListsNoDependencies()

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    IDE code fixes for the SSF2xxx suggestions, packed into the StandSure.Functional package beside the analyzer under
+    analyzers/dotnet/cs/. A separate assembly because a code fix needs Workspaces, which the analyzer must not reference
+    (RS1038). The compiler finds no analyzer here and never loads Workspaces. See
+    .specify/features/reform-suggestions/DESIGN.md, "Code fixes".
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>$(FunctionalRootName).CodeFixes</RootNamespace>
+    <AssemblyName>$(FunctionalRootName).CodeFixes</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same Roslyn as the analyzer: not newer than the oldest compiler a consumer can have. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" VersionOverride="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(FunctionalRootName).Analyzers.Tests" />
+  </ItemGroup>
+</Project>

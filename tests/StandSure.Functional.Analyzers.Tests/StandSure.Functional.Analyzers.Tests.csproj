@@ -10,10 +10,12 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\StandSure.Functional\StandSure.Functional.csproj" />
     <ProjectReference Include="..\..\src\StandSure.Functional.Analyzers\StandSure.Functional.Analyzers.csproj" />
+    <ProjectReference Include="..\..\src\StandSure.Functional.CodeFixes\StandSure.Functional.CodeFixes.csproj" />
   </ItemGroup>
 </Project>

@@ -68,7 +68,20 @@ public sealed class ConsumerProject : IDisposable
     }
 
     /// <summary>Runs <c>dotnet build</c> on the consumer (no node reuse, no shared compiler, so nothing outlives the test).</summary>
-    public async Task<BuildResult> BuildAsync(CancellationToken cancellationToken)
+    public Task<BuildResult> BuildAsync(CancellationToken cancellationToken) =>
+        this.RunDotnetAsync(["build", "--nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-v:minimal"], cancellationToken);
+
+    /// <summary>
+    /// Runs <c>dotnet format analyzers</c> for one diagnostic at Info severity, which applies the package's code fix the
+    /// way the IDE would.
+    /// </summary>
+    public Task<BuildResult> FormatAsync(string diagnosticId, CancellationToken cancellationToken) =>
+        this.RunDotnetAsync(["format", "analyzers", "--diagnostics", diagnosticId, "--severity", "info"], cancellationToken);
+
+    /// <summary>The text of the consumer's source file.</summary>
+    public string Source() => File.ReadAllText(Path.Combine(this.Directory, "Consumer.cs"));
+
+    private async Task<BuildResult> RunDotnetAsync(string[] args, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(DotnetPath())
         {
@@ -78,7 +91,7 @@ public sealed class ConsumerProject : IDisposable
             UseShellExecute = false,
         };
 
-        foreach (var arg in new[] { "build", "--nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-v:minimal" })
+        foreach (var arg in args)
         {
             start.ArgumentList.Add(arg);
         }
