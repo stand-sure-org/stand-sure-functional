@@ -88,8 +88,12 @@ cannot see behavior, so the rules below cover that.
 - `Error` is written as `Error` when that name means the library's type at the site (the package's global using),
   else `global::StandSure.Functional.Error`. (The simplifier keeps the full name inside a target-typed conditional.)
 - **Not offered:**
-  - inside a `try` block (same function) with a catch that could catch the exception: a bare `catch`, or a catch type
-    that is a base or a subclass of the thrown type. Turning that throw into a `return` would skip the handler.
+  - inside a `try` block with a catch that could catch the exception: a bare `catch`, or a catch type that is a base or
+    a subclass of the thrown type, including from a lambda or local function declared in that block (it may run there).
+    Turning that throw into a `return` would skip the handler.
+  - a throw expression whose value is not the function's return (through parentheses, conditional branches and switch
+    arms to an expression body, a `return` or a lambda body): `object o = c ? x : throw ...` would compile and keep the
+    `Error` as a value.
   - when a dropped constructor argument (other than the message) has a side effect: an invocation, `new`, assignment,
     `await`, increment or decrement.
   - when the guard above fails.

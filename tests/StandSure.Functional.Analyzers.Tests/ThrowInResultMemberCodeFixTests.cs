@@ -52,6 +52,9 @@ public sealed class ThrowInResultMemberCodeFixTests
     [InlineData( // a try whose catch cannot catch it
         "public static Result<int> Find(int id) { try { if (id == 0) { throw new KeyNotFoundException(\"m\"); } return id; } catch (OperationCanceledException) { throw; } }",
         "public static Result<int> Find(int id) { try { if (id == 0) { return Error.NotFound(\"find.not_found\", \"m\"); } return id; } catch (OperationCanceledException) { throw; } }")]
+    [InlineData( // a throw expression in a switch arm of a returned switch
+        "public static Result<int> Find(int id) => id switch { > 0 => id, _ => throw new KeyNotFoundException(\"m\") };",
+        "public static Result<int> Find(int id) => id switch { > 0 => id, _ => Error.NotFound(\"find.not_found\", \"m\") };")]
     [InlineData( // a statement without braces
         "public static Result<int> Find(int id) { if (id == 0) throw new KeyNotFoundException(\"m\"); return id; }",
         "public static Result<int> Find(int id) { if (id == 0) return Error.NotFound(\"find.not_found\", \"m\"); return id; }")]
@@ -86,6 +89,12 @@ public sealed class ThrowInResultMemberCodeFixTests
         "public static Result<int> Find(int id, Exception e) { try { if (id == 0) { throw e; } return id; } catch (InvalidOperationException) { return Error.NotFound(\"a\", \"b\"); } }")]
     [InlineData( // a bare catch
         "public static Result<int> Find(int id) { try { if (id == 0) { throw new KeyNotFoundException(\"m\"); } return id; } catch { return Error.NotFound(\"a\", \"b\"); } }")]
+    [InlineData( // a lambda declared in the try may run there, so its throw may be caught
+        "public static Result<int> Find(int id) { try { Func<int, Result<int>> f = x => x > 0 ? x : throw new KeyNotFoundException(\"m\"); return f(id); } catch (KeyNotFoundException) { return Error.NotFound(\"a\", \"b\"); } }")]
+    [InlineData( // a local function declared in the try, likewise
+        "public static Result<int> Find(int id) { try { Result<int> F(int x) { if (x == 0) { throw new KeyNotFoundException(\"m\"); } return x; } return F(id); } catch (Exception) { return Error.NotFound(\"a\", \"b\"); } }")]
+    [InlineData( // a throw expression whose value is not returned: the Error would become an ordinary value
+        "public static Result<int> Find(int id) { object o = id > 0 ? id : throw new InvalidOperationException(\"m\"); return (int)o; }")]
     [InlineData( // a dropped argument with a side effect
         "public static Result<int> Find(int id) { if (id == 0) { throw new InvalidOperationException(\"m\", Inner()); } return id; } static Exception Inner() => new();")]
     [InlineData( // a dropped initializer with a side effect

@@ -87,6 +87,11 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
             return null;
         }
 
+        if (site is ThrowExpressionSyntax && !IsReturnedValue(site))
+        {
+            return null;
+        }
+
         var thrown = model.GetTypeInfo(operand, cancellationToken).Type;
 
         if (CaughtLocally(site, thrown, model, cancellationToken))
@@ -117,8 +122,9 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
     }
 
     /// <summary>
-    /// True when the throw sits in a <c>try</c> block (in the same function) whose catch could catch it: a bare catch,
-    /// or a catch type that is a base or a subclass of the thrown type. A <c>return</c> there would skip the handler.
+    /// True when the throw sits in a <c>try</c> block whose catch could catch it: a bare catch, or a catch type that is a
+    /// base or a subclass of the thrown type. A <c>return</c> there would skip the handler. The search crosses lambdas and
+    /// local functions up to the member: one declared in a <c>try</c> may run there.
     /// </summary>
     private static bool CaughtLocally(SyntaxNode site, ITypeSymbol? thrown, SemanticModel model, CancellationToken cancellationToken)
     {
@@ -126,7 +132,7 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
 
         for (var current = site.Parent; current is not null; child = current, current = current.Parent)
         {
-            if (current is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax)
+            if (current is MemberDeclarationSyntax)
             {
                 return false;
             }
@@ -153,6 +159,39 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// True when the throw expression's value is what the function returns: through parentheses, conditional branches
+    /// and switch arms to an expression body, a <c>return</c>, or a lambda's body. Elsewhere (<c>object o = c ? x :
+    /// throw ...</c>) the <c>Error</c> would compile and become an ordinary value.
+    /// </summary>
+    private static bool IsReturnedValue(SyntaxNode site)
+    {
+        var node = site;
+
+        while (true)
+        {
+            switch (node.Parent)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    node = parenthesized;
+                    continue;
+                case ConditionalExpressionSyntax conditional when conditional.WhenTrue == node || conditional.WhenFalse == node:
+                    node = conditional;
+                    continue;
+                case SwitchExpressionArmSyntax arm when arm.Expression == node:
+                    node = arm.Parent!;
+                    continue;
+                case ArrowExpressionClauseSyntax:
+                case ReturnStatementSyntax:
+                    return true;
+                case AnonymousFunctionExpressionSyntax lambda:
+                    return lambda.Body == node;
+                default:
+                    return false;
+            }
+        }
     }
 
     private static bool Related(ITypeSymbol thrown, ITypeSymbol caught) => Derives(thrown, caught) || Derives(caught, thrown);
