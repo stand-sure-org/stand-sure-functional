@@ -1,9 +1,9 @@
 # Design: Reform suggestions (SSF2xxx)
 
-**Version:** 1.2
+**Version:** 1.3
 **Date:** 2026-12-08
 **Changes:** 1.0 SSF2001 and SSF2002. 1.1 own category; SSF2001 forms for reference types and tasks. 1.2 code fixes
-(second assembly; SSF2002 fix in PLAN PR 2, SSF2001 in PR 3).
+(second assembly; SSF2002 fix in PLAN PR 2, SSF2001 in PR 3). 1.3 the SSF2001 fix designed.
 
 ## Where the rules live
 
@@ -100,10 +100,40 @@ cannot see behavior, so the rules below cover that.
   - when the guard above fails.
 - Title: `Return Error.NotFound instead of throwing`. Fix All: document, project, solution.
 
-### SSF2001 (PLAN PR 3)
+### SSF2001: `try`/`catch` → `Try.Run(...).MapError(...)` (1.3)
 
-`try`/`catch` → `Try.Run(...).MapError(...)` for the narrow shape only (a `try` block that is one `return`, catches that
-each `return` an `Error`). The title says it changes which exceptions escape. Designed in PR 3.
+- **Shape:** the `try` block is one `return expr;`, there is no `finally`, and each `catch` block is one `return e;`
+  where `e`'s type is the library's `Error` (by symbol). The `try` statement is replaced in place by
+  `return Try.Run(() => expr).MapError(...);`, on one line; the member is not converted to an expression body.
+- **MapError's lambda:** one catch gives `error => error.Exception is T ex ? e : error` (`&& filter` for a `when`, no
+  designation for `catch (T)`, `error => e` for a bare `catch`). Several give `error => error.Exception switch { T ex
+  when f => e, ..., _ => error }` in source order; a final unfiltered bare `catch` is the `_` arm. A filter after `&&`
+  and an `e` in a conditional branch are parenthesized unless they bind tighter.
+- **Parameter name:** `error`, else `failure`, `err`, ...: the first with no symbol in scope and no identifier in the
+  statement spelling it. A lambda parameter may shadow an outer local since C# 8, so a clash would compile and silently
+  rebind a name the catch uses; the guard cannot see it.
+- **`Try`** is written bare or as `global::StandSure.Functional.Try`, by the same lookup as `Error`. The lookup uses
+  `LookupSymbols`, so a member or local named `Try` or `Error` (which hides the type) also gets the full name.
+- **The `!`:** `Try.Run` returns `Result<T?>`. Added only when `expr` is not a value type, the `Result`'s type argument
+  is not annotated, and `expr`'s flow state is not-null. When it may be null the fix is not offered (the `Bind` form
+  is a judgment call). An unneeded `!` compiles clean, so this rule, not the guard, keeps a real null from hiding.
+- **A `null` value is unchanged:** `return expr;` converts through `Result<T>(T value)` (the union conversion), and
+  `Try.Run` through `Result.Success(value)`, the same constructor; both keep `null` as a success. The value's type must
+  be the `T`, so the `Error` conversion (which wins for an `Error`-typed value) never applies.
+- **Title:** `Use Try.Run and MapError (changes which exceptions escape)`. Both directions: a typed catch let other
+  exceptions through, which `Try` now captures; a catch-all caught cancellation and out-of-memory, which `Try` lets
+  through. Fix All: document, project, solution.
+- **Not offered:**
+  - a function that is `async`, returns by reference, or returns anything but `Result<T>` (tasks included: sync only);
+  - `expr`'s natural type is not the `T` (`int` into `Result<long>`, a `Result`, a target-typed `new()`);
+  - a catch of the `OperationCanceledException` family or `OutOfMemoryException`: `Try` never hands them to `MapError`,
+    so the arm is dead and a handled cancellation would start escaping. This includes `catch (OperationCanceledException)
+    { throw; }` beside other catches, which dropping would preserve: the narrow shape requires every catch to return an
+    `Error`;
+  - a catch of `AggregateException` (or a subclass): `Try` rethrows one holding only cancellations, so a handled
+    cancellation would start escaping (review, #69);
+  - a comment or directive inside the statement outside the kept expressions (it would be dropped);
+  - when the guard fails (a captured `ref` parameter, CS1628).
 
 ## Testing
 
@@ -113,5 +143,5 @@ each `return` an `Error`). The title says it changes which exceptions escape. De
   not in the output. With `dotnet_diagnostic.SSF2001.severity = warning` in `.editorconfig`, it is.
 - Code-fix tests (hand-rolled, `AdhocWorkspace`, no `CodeFix.Testing`, which downloads reference assemblies): the fixed
   text for each shape, and that it compiles with no new diagnostics; every "not offered" case; Fix All.
-- Package test: `dotnet format analyzers --diagnostics SSF2002 --severity info` on a consumer of the packed package
-  rewrites the throw, which proves the shipped dll is found and loads.
+- Package tests: `dotnet format analyzers --diagnostics SSF2002 --severity info` (and `SSF2001`) on a consumer of the
+  packed package rewrites the throw (and the `try`/`catch`), which proves the shipped dll is found and both fixes load.

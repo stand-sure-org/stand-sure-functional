@@ -1,8 +1,8 @@
 # Plan: Reform suggestions
 
-**Version:** 1.1
+**Version:** 1.2
 **Date:** 2026-12-08
-**Changes:** 1.1 code fixes split into PR 2 (SSF2002 fix, the assembly) and PR 3 (SSF2001 fix).
+**Changes:** 1.1 code fixes split into PR 2 (SSF2002 fix, the assembly) and PR 3 (SSF2001 fix). 1.2 PR 2 done (#68).
 
 ## PR 1: SSF2001 and SSF2002, messages only (complexity 5)
 
@@ -23,8 +23,16 @@ PR 1 is done (#65).
    `dotnet format analyzers` applies the fix.
 4. Docs: DESIGN 1.2, SSF2002.md (when the fix is offered), README, CLAUDE.md layout.
 
+PR 2 is done (#68).
+
 ## PR 3: the SSF2001 fix (complexity 8)
 
 The narrow shape in DESIGN; the title says it changes which exceptions escape (both directions: a typed catch let
 others through, which `Try` now captures; a catch-all swallowed cancellation, which `Try` lets through). A trailing `!`
-only when the body's value is not null by flow state.
+only when the body's value is not null by flow state. Design in DESIGN 1.3.
+
+1. Red: fixed shapes (one catch, filters, several catches, bare catch, `!` and no `!`, lambda, name clash), every
+   "not offered" case, Fix All, `Try` qualified, the id pinned.
+2. The fix; a shared `LibraryTypes` lookup for `Error` and `Try`.
+3. Package test: `dotnet format analyzers --diagnostics SSF2001` on the packed package.
+4. Docs: DESIGN 1.3, SSF2001.md, README.
