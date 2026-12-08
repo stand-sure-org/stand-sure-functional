@@ -20,6 +20,7 @@ public sealed class ThrowInResultMemberCodeFixTests
                                   using System.Collections.Generic;
                                   using System.Threading.Tasks;
                                   using StandSure.Functional;
+                                  public sealed class AppException(string message, params object[] args) : Exception(message) { public object[] Args { get; } = args; }
                                   public static class Probe
                                   {
 
@@ -112,6 +113,8 @@ public sealed class ThrowInResultMemberCodeFixTests
         "public static Result<int> Find(int id) { object o = id > 0 ? id : throw new InvalidOperationException(\"m\"); return (int)o; }")]
     [InlineData( // a dropped argument with a side effect
         "public static Result<int> Find(int id) { if (id == 0) { throw new InvalidOperationException(\"m\", Inner()); } return id; } static Exception Inner() => new();")]
+    [InlineData( // a dropped params argument with a side effect
+        "public static Result<int> Find(int id) { if (id == 0) { throw new AppException(\"m\", Audit()); } return id; } static object Audit() => 1;")]
     [InlineData( // a dropped initializer with a side effect
         "public static Result<int> Find(int id) { if (id == 0) { throw new InvalidOperationException(\"m\") { Source = Name() }; } return id; } static string Name() => \"n\";")]
     [InlineData( // return is not allowed in finally (CS0157)

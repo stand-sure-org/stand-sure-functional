@@ -248,20 +248,21 @@ internal sealed class ThrowInResultMemberCodeFix : CodeFixProvider
             return null;
         }
 
-        foreach (var argument in arguments.IsDefault ? Enumerable.Empty<IArgumentOperation>() : arguments)
-        {
-            if (argument.Syntax is not ArgumentSyntax syntax)
-            {
-                continue; // a default value the call site does not write
-            }
+        // The operation finds the message; the side-effect check runs over what the call site writes, since a params
+        // argument (expanded form) or a default value has no ArgumentSyntax of its own in the operation.
+        var messageSyntax = arguments.IsDefault
+            ? null
+            : arguments.FirstOrDefault(a => a.Parameter is { Name: "message", Type.SpecialType: SpecialType.System_String })?.Syntax as ArgumentSyntax;
 
-            if (message is null && argument.Parameter is { Name: "message", Type.SpecialType: SpecialType.System_String })
+        foreach (var argument in creation.ArgumentList?.Arguments ?? default)
+        {
+            if (argument == messageSyntax)
             {
-                message = syntax.Expression.WithoutTrivia();
+                message = argument.Expression.WithoutTrivia();
                 continue;
             }
 
-            if (HasSideEffect(syntax.Expression))
+            if (HasSideEffect(argument.Expression))
             {
                 return null;
             }
