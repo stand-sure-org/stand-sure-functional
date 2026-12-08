@@ -137,7 +137,8 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
     /// <summary>
     /// Each catch as type, variable, filter and returned <c>Error</c>; <see langword="null"/> when a catch is not one
     /// <c>return</c> of the library's <c>Error</c>, or catches what <c>Try</c> never captures (cancellation, out of
-    /// memory), so its arm could never run.
+    /// memory), so its arm could never run, or an <c>AggregateException</c>, which <c>Try</c> rethrows when it holds
+    /// only cancellations (a handled cancellation would start escaping).
     /// </summary>
     private static List<Catch>? Catches(SemanticModel model, TryStatementSyntax statement, CancellationToken cancellationToken)
     {
@@ -146,6 +147,7 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
         {
             model.Compilation.GetTypeByMetadataName("System.OperationCanceledException"),
             model.Compilation.GetTypeByMetadataName("System.OutOfMemoryException"),
+            model.Compilation.GetTypeByMetadataName("System.AggregateException"),
         };
         var catches = new List<Catch>();
 

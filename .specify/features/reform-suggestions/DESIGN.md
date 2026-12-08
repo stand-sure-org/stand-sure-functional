@@ -112,7 +112,8 @@ cannot see behavior, so the rules below cover that.
 - **Parameter name:** `error`, else `failure`, `err`, ...: the first with no symbol in scope and no identifier in the
   statement spelling it. A lambda parameter may shadow an outer local since C# 8, so a clash would compile and silently
   rebind a name the catch uses; the guard cannot see it.
-- **`Try`** is written bare or as `global::StandSure.Functional.Try`, by the same lookup as `Error`.
+- **`Try`** is written bare or as `global::StandSure.Functional.Try`, by the same lookup as `Error`. The lookup uses
+  `LookupSymbols`, so a member or local named `Try` or `Error` (which hides the type) also gets the full name.
 - **The `!`:** `Try.Run` returns `Result<T?>`. Added only when `expr` is not a value type, the `Result`'s type argument
   is not annotated, and `expr`'s flow state is not-null. When it may be null the fix is not offered (the `Bind` form
   is a judgment call). An unneeded `!` compiles clean, so this rule, not the guard, keeps a real null from hiding.
@@ -129,6 +130,8 @@ cannot see behavior, so the rules below cover that.
     so the arm is dead and a handled cancellation would start escaping. This includes `catch (OperationCanceledException)
     { throw; }` beside other catches, which dropping would preserve: the narrow shape requires every catch to return an
     `Error`;
+  - a catch of `AggregateException` (or a subclass): `Try` rethrows one holding only cancellations, so a handled
+    cancellation would start escaping (review, #69);
   - a comment or directive inside the statement outside the kept expressions (it would be dropped);
   - when the guard fails (a captured `ref` parameter, CS1628).
 

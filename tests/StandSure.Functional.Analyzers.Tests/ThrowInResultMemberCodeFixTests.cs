@@ -167,6 +167,26 @@ public sealed class ThrowInResultMemberCodeFixTests
     }
 
     [Fact]
+    public async Task AMemberNamedError_IsNotUsed()
+    {
+        const string source = """
+                              using System.Collections.Generic;
+                              using StandSure.Functional;
+                              public static class Probe
+                              {
+                                  private static int Error => 0;
+                                  public static Result<int> Find(int id) { if (id == 0) { throw new KeyNotFoundException("m"); } return id; }
+                              }
+                              """;
+        var ct = TestContext.Current.CancellationToken;
+
+        var fixedSource = await CodeFixRun.FixOneAsync(new ThrowInResultMemberAnalyzer(), new ThrowInResultMemberCodeFix(), source, ct);
+
+        fixedSource.Should().Contain("return global::StandSure.Functional.Error.NotFound(\"find.not_found\", \"m\");");
+        (await CodeFixRun.CompilerProblemsAsync(fixedSource, ct)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ConsumersOwnError_IsNotUsed()
     {
         const string source = """

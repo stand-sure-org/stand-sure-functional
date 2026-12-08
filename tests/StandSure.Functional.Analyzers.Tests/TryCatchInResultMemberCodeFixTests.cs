@@ -54,6 +54,12 @@ public sealed class TryCatchInResultMemberCodeFixTests
     [InlineData( // a single bare catch
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch { return Error.Unexpected(\"c\", \"d\"); } }",
         "public static Result<int> Parse(string s) { return Try.Run(() => int.Parse(s)).MapError(error => Error.Unexpected(\"c\", \"d\")); }")]
+    [InlineData( // a single bare catch with a filter
+        "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch when (s.Length > 3) { return Error.Unexpected(\"c\", \"d\"); } }",
+        "public static Result<int> Parse(string s) { return Try.Run(() => int.Parse(s)).MapError(error => s.Length > 3 ? Error.Unexpected(\"c\", \"d\") : error); }")]
+    [InlineData( // a filtered bare catch last: the switch still passes other failures on
+        "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } catch when (s.Length > 3) { return Error.Unexpected(\"c\", \"d\"); } }",
+        "public static Result<int> Parse(string s) { return Try.Run(() => int.Parse(s)).MapError(error => error.Exception switch { FormatException => Error.Validation(\"a\", \"b\"), _ when s.Length > 3 => Error.Unexpected(\"c\", \"d\"), _ => error }); }")]
     [InlineData( // catch (Exception)
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (Exception ex) { return Error.Unexpected(\"c\", ex.Message); } }",
         "public static Result<int> Parse(string s) { return Try.Run(() => int.Parse(s)).MapError(error => error.Exception is Exception ex ? Error.Unexpected(\"c\", ex.Message) : error); }")]
@@ -109,6 +115,8 @@ public sealed class TryCatchInResultMemberCodeFixTests
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } catch (OperationCanceledException) { return Error.Unavailable(\"c\", \"d\"); } }")]
     [InlineData( // a subclass of cancellation
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (TaskCanceledException) { return Error.Unavailable(\"c\", \"d\"); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }")]
+    [InlineData( // an aggregate: Try rethrows one that holds only cancellations
+        "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (AggregateException) { return Error.Unavailable(\"c\", \"d\"); } }")]
     [InlineData( // out of memory
         "public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (OutOfMemoryException) { return Error.Unavailable(\"c\", \"d\"); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }")]
     [InlineData( // an async member: the sync fix only
@@ -158,6 +166,26 @@ public sealed class TryCatchInResultMemberCodeFixTests
                               public static class Probe
                               {
                                   public static StandSure.Functional.Result<int> Parse(string s) { try { return int.Parse(s); } catch (FormatException) { return StandSure.Functional.Error.Validation("a", "b"); } }
+                              }
+                              """;
+        var ct = TestContext.Current.CancellationToken;
+
+        var fixedSource = await CodeFixRun.FixOneAsync(new TryCatchInResultMemberAnalyzer(), new TryCatchInResultMemberCodeFix(), source, ct);
+
+        fixedSource.Should().Contain("return global::StandSure.Functional.Try.Run(() => int.Parse(s)).MapError(");
+        (await CodeFixRun.CompilerProblemsAsync(fixedSource, ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMemberNamedTry_IsNotUsed()
+    {
+        const string source = """
+                              using System;
+                              using StandSure.Functional;
+                              public static class Probe
+                              {
+                                  private static int Try => 0;
+                                  public static Result<int> Parse(string s) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation("a", "b"); } }
                               }
                               """;
         var ct = TestContext.Current.CancellationToken;

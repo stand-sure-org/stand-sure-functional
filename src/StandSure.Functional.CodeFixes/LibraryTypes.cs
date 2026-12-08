@@ -9,13 +9,14 @@ internal static class LibraryTypes
 {
     /// <summary>
     /// The bare name when it already means the library's type at <paramref name="position"/> (the global using the
-    /// package adds, say); otherwise <c>global::StandSure.Functional.Name</c>. The simplifier is not used: it keeps the
+    /// package adds, say) and nothing else by that name, a member or a local, is in scope; otherwise <c>global::StandSure.Functional.Name</c>. The simplifier is not used: it keeps the
     /// full name inside a target-typed conditional.
     /// </summary>
     public static TypeSyntax Name(SemanticModel model, int position, string name)
     {
         var library = model.Compilation.GetTypeByMetadataName("StandSure.Functional." + name);
-        var visible = model.LookupNamespacesAndTypes(position, name: name);
+        // LookupSymbols, not LookupNamespacesAndTypes: a member or local by that name hides the type too.
+        var visible = model.LookupSymbols(position, name: name);
 
         return library is not null && visible.Length == 1 && SymbolEqualityComparer.Default.Equals(visible[0], library)
             ? SyntaxFactory.IdentifierName(name)
