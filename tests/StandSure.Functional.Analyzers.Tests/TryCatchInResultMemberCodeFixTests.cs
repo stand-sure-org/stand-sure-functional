@@ -90,6 +90,9 @@ public sealed class TryCatchInResultMemberCodeFixTests
     [InlineData( // a local named _ used in the task: RunAsync's parameter must not shadow it
         "public static async Task<Result<int>> ParseAsync(string s) { int _ = 1; try { return await AddAsync(s, _); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } } static Task<int> AddAsync(string s, int n) => Task.FromResult(int.Parse(s) + n);",
         "public static async Task<Result<int>> ParseAsync(string s) { int _ = 1; return await Try.RunAsync(ct => AddAsync(s, _)).MapErrorAsync(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); } static Task<int> AddAsync(string s, int n) => Task.FromResult(int.Parse(s) + n);")]
+    [InlineData( // a sync fix needs no token name, so names taken for one do not block it
+        "public static Result<int> Parse(string s, int _, int ct, int token, int _1) { try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }",
+        "public static Result<int> Parse(string s, int _, int ct, int token, int _1) { return Try.Run(() => int.Parse(s)).MapError(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); }")]
     [InlineData( // an async member whose try returns a plain value: the sync form
         "public static async Task<Result<int>> ParseAsync(string s) { await Task.Yield(); try { return int.Parse(s); } catch (FormatException) { return Error.Validation(\"a\", \"b\"); } }",
         "public static async Task<Result<int>> ParseAsync(string s) { await Task.Yield(); return Try.Run(() => int.Parse(s)).MapError(error => error.Exception is FormatException ? Error.Validation(\"a\", \"b\") : error); }")]

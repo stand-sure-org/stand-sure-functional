@@ -107,7 +107,7 @@ internal sealed class TryCatchInResultMemberCodeFix : CodeFixProvider
         }
 
         var parameter = ParameterNames.FirstOrDefault(name => IsFree(model, statement, name));
-        var token = TokenNames.FirstOrDefault(name => IsFree(model, statement, name));
+        var token = awaited is null ? string.Empty : TokenNames.FirstOrDefault(name => IsFree(model, statement, name));
 
         if (parameter is null || token is null)
         {
