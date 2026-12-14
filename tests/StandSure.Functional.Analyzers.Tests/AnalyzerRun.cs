@@ -14,13 +14,18 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 /// <summary>
 /// Compiles a snippet against the library in memory and runs one analyzer over it, the way the compiler does in a build.
-/// References are the running runtime's assemblies plus StandSure.Functional, so nothing is downloaded.
+/// References are the running runtime's assemblies plus StandSure.Functional, so nothing is downloaded. Pass
+/// <c>configOptions</c> to stand in for <c>.editorconfig</c>.
 /// </summary>
 internal sealed record AnalyzerRun(
     IReadOnlyList<Diagnostic> AnalyzerDiagnostics,
     IReadOnlyList<Diagnostic> CompilerDiagnostics)
 {
-    public static async Task<AnalyzerRun> RunAsync(DiagnosticAnalyzer analyzer, string source, CancellationToken ct)
+    public static async Task<AnalyzerRun> RunAsync(
+        DiagnosticAnalyzer analyzer,
+        string source,
+        CancellationToken ct,
+        AnalyzerConfigOptionsProvider? configOptions = null)
     {
         var tpa = (string)(AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty);
         var references = tpa
@@ -37,7 +42,7 @@ internal sealed record AnalyzerRun(
 
         // An exception inside the analyzer becomes AD0001 here, as it would in a consumer's build.
         var options = new CompilationWithAnalyzersOptions(
-            new AnalyzerOptions([]),
+            configOptions is null ? new AnalyzerOptions([]) : new AnalyzerOptions([], configOptions),
             onAnalyzerException: null,
             concurrentAnalysis: false,
             logAnalyzerExecutionTime: false,

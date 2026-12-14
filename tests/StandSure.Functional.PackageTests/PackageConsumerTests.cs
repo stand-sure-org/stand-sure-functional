@@ -82,8 +82,9 @@ public sealed class PackageConsumerTests
 
     // SSF2xxx fires on code that builds, so it is Info: never in the build output, never an error under warnings-as-errors.
     // A consumer can raise it to a warning in .editorconfig (to show it to an agent, say).
-    // "bulk" is a consumer who turns up every CA rule (AnalysisMode=All, plus the shared Design and Usage categories):
-    // that must not reach SSF2xxx, which has a category of its own.
+    // "bulk" is a consumer who turns up every CA rule (AnalysisMode=All, plus the shared Design, Usage and Maintainability
+    // categories): that must not reach SSF2xxx or SSF4001, which have categories of their own. SSF4001's limit is 0 in every
+    // mode, so both members (a catch, a ternary) are over it.
     [Theory]
     [InlineData("default")]
     [InlineData("bulk")]
@@ -116,27 +117,32 @@ public sealed class PackageConsumerTests
 
         var editorConfig = mode switch
         {
-            "raised" => "dotnet_diagnostic.SSF2001.severity = warning\ndotnet_diagnostic.SSF2002.severity = warning\n",
-            "bulk" => "dotnet_analyzer_diagnostic.category-Design.severity = warning\ndotnet_analyzer_diagnostic.category-Usage.severity = warning\n",
+            "raised" => "dotnet_diagnostic.SSF2001.severity = warning\ndotnet_diagnostic.SSF2002.severity = warning\n"
+                        + "dotnet_diagnostic.SSF4001.severity = warning\n",
+            "bulk" => "dotnet_analyzer_diagnostic.category-Design.severity = warning\ndotnet_analyzer_diagnostic.category-Usage.severity = warning\n"
+                      + "dotnet_analyzer_diagnostic.category-Maintainability.severity = warning\n",
             _ => string.Empty,
         };
-        File.WriteAllText(Path.Combine(consumer.Directory, ".editorconfig"), "root = true\n[*.cs]\n" + editorConfig);
+        const string complexityLimit = "dotnet_code_quality.SSF4001.max_cognitive_complexity = 0\n";
+        File.WriteAllText(Path.Combine(consumer.Directory, ".editorconfig"), "root = true\n[*.cs]\n" + complexityLimit + editorConfig);
 
         var build = await consumer.BuildAsync(TestContext.Current.CancellationToken);
 
         if (mode == "raised")
         {
-            build.Output.Should().Contain("SSF2001").And.Contain("SSF2002").And.Contain("return Error.NotFound(");
+            build.Output.Should().Contain("SSF2001").And.Contain("SSF2002").And.Contain("return Error.NotFound(")
+                .And.Contain("'Load' has a cognitive complexity of 1, over the limit of 0");
         }
         else if (mode == "bulk")
         {
             // The bulk settings are live (CA rules fire on this code); SSF2xxx stays out.
-            build.Output.Should().MatchRegex(@"(warning|error) CA\d{4}").And.NotContain("SSF2001").And.NotContain("SSF2002");
+            build.Output.Should().MatchRegex(@"(warning|error) CA\d{4}").And.NotContain("SSF2001").And.NotContain("SSF2002")
+                .And.NotContain("SSF4001");
         }
         else
         {
             build.ExitCode.Should().Be(0, build.Output);
-            build.Output.Should().NotContain("SSF2001").And.NotContain("SSF2002");
+            build.Output.Should().NotContain("SSF2001").And.NotContain("SSF2002").And.NotContain("SSF4001");
         }
     }
 
