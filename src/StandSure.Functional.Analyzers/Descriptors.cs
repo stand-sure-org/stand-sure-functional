@@ -92,4 +92,17 @@ internal static class Descriptors
         description: "The generator supplies the method's body, so the attributed method must be a partial declaration without one, "
                      + "with no implementation written by hand, and every containing type must be partial.",
         helpLinkUri: HelpBase + "SSF3003.md");
+
+    /// <summary>SSF4001 (Info): a member whose cognitive complexity is over the configured limit (default 15).</summary>
+    public static readonly DiagnosticDescriptor CognitiveComplexity = new(
+        id: "SSF4001",
+        title: "Member is too complex to fit in your head",
+        messageFormat: "'{0}' has a cognitive complexity of {1}, over the limit of {2}; extract methods until each one fits in your head",
+        category: "StandSureFunctional.Maintainability",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        description: "Cognitive complexity (after Sonar's measure) adds one for each break in straight-line reading (if, else, a loop, "
+                     + "a switch, a catch, a ternary, a goto, a run of && or ||, a recursive call) and more for each level of nesting it "
+                     + "sits in. Set the limit with dotnet_code_quality.SSF4001.max_cognitive_complexity in .editorconfig.",
+        helpLinkUri: HelpBase + "SSF4001.md");
 }

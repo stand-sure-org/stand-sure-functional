@@ -15,7 +15,7 @@ dotnet test --filter-method "*Unit*"   # focused run
 
 ```
 src/StandSure.Functional/                  the library (PublicAPI.Shipped/Unshipped.txt tracked here)
-src/StandSure.Functional.Analyzers/        SSF1xxx rules, SSF2xxx Info suggestions, [WrapWith] generator + SSF3xxx (netstandard2.0, Roslyn 4.14), packed into the library's .nupkg
+src/StandSure.Functional.Analyzers/        SSF1xxx rules, SSF2xxx Info suggestions, [WrapWith] generator + SSF3xxx, SSF4001 cognitive complexity (Info) (netstandard2.0, Roslyn 4.14), packed into the library's .nupkg
 src/StandSure.Functional.CodeFixes/        SSF2xxx IDE code fixes (Workspaces 4.14; must not be referenced by the analyzer, RS1038), packed beside it
 tests/StandSure.Functional.Tests/          xUnit v3 + AwesomeAssertions
 tests/StandSure.Functional.Analyzers.Tests/  analyzer rules and code fixes, in-memory compile/workspace (no network)
@@ -24,7 +24,7 @@ benchmarks/StandSure.Functional.Benchmarks/
 harness/ModelHarness/  harness/tasks/ (NN-slug: task.md, Fixture.cs, Probe.cs)  harness/prompts/  harness/results/
 docs/llm-api-summary.md                    one page, the with-library prompt
 src/StandSure.Functional/skills/           SKILL.frontmatter.md; packed with the summary as skills/stand-sure-functional/SKILL.md
-.specify/features/functional-core/  .specify/features/agent-analyzer/  .specify/features/reform-suggestions/  .specify/features/wrapping-generator/
+.specify/features/functional-core/  .specify/features/agent-analyzer/  .specify/features/reform-suggestions/  .specify/features/wrapping-generator/  .specify/features/cognitive-complexity/
 ```
 
 Build config: `Directory.Build.props` (all projects), `src/Directory.Build.props` (docs file + PublicApiAnalyzers, src only),
