@@ -206,7 +206,8 @@ internal sealed class CognitiveComplexityWalker : CSharpSyntaxWalker
             return false;
         }
 
-        var target = this.model.GetSymbolInfo(node, this.cancellationToken).Symbol?.OriginalDefinition;
+        var bound = this.model.GetSymbolInfo(node, this.cancellationToken).Symbol;
+        var target = ((bound as IMethodSymbol)?.ReducedFrom ?? bound)?.OriginalDefinition;
 
         return target is not null && this.functions.Exists(function => SymbolEqualityComparer.Default.Equals(function, target));
     }

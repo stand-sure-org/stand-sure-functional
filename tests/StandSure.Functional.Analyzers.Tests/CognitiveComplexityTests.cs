@@ -100,8 +100,45 @@ public sealed class CognitiveComplexityTests
         var run = await RunAsync(members, limit: "0");
 
         run.CompilerDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty("the snippet must build");
-        var scores = run.AnalyzerDiagnostics.Select(d => int.Parse(d.Properties[CognitiveComplexityAnalyzer.ScoreProperty]!, CultureInfo.InvariantCulture));
-        scores.DefaultIfEmpty(0).Max().Should().Be(expected);
+        run.AnalyzerDiagnostics.Select(Score).DefaultIfEmpty(0).Max().Should().Be(expected);
+    }
+
+    public static TheoryData<int, string> ExtensionMethods => new()
+    {
+        {
+            2,
+            "public static int Depth(this Node n) => n.Next is null ? 0 : 1 + n.Next.Depth();"
+        },
+        {
+            2,
+            "public static int Walk<T>(this List<T> xs) => xs.Count == 0 ? 0 : 1 + xs.GetRange(1, xs.Count - 1).Walk<T>();"
+        },
+        {
+            2,
+            "public static int Skip(this Node n) => n.Next is null ? 0 : 1 + Skip(n.Next);"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExtensionMethods))]
+    public async Task RecursionThroughExtensionSyntax_IsCounted(int expected, string member)
+    {
+        var source = $$"""
+                     using System.Collections.Generic;
+                     public sealed class Node
+                     {
+                         public Node? Next;
+                     }
+                     public static class Extensions
+                     {
+                         {{member}}
+                     }
+                     """;
+
+        var run = await RunSourceAsync(source, limit: "0");
+
+        run.CompilerDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty("the snippet must build");
+        Score(run.AnalyzerDiagnostics.Should().ContainSingle().Subject).Should().Be(expected);
     }
 
     [Fact]
@@ -216,16 +253,22 @@ public sealed class CognitiveComplexityTests
         run.AnalyzerDiagnostics.Select(d => d.Id).Should().NotContain("AD0001");
     }
 
-    private static Task<AnalyzerRun> RunAsync(string members, string? limit = null)
+    private static Task<AnalyzerRun> RunAsync(string members, string? limit = null) =>
+        RunSourceAsync($"{Header}\n{members}\n}}", limit);
+
+    private static Task<AnalyzerRun> RunSourceAsync(string source, string? limit = null)
     {
         var options = limit is null ? null : TestConfigOptionsProvider.With(ComplexityLimit.Key, limit);
 
         return AnalyzerRun.RunAsync(
             new CognitiveComplexityAnalyzer(),
-            $"{Header}\n{members}\n}}",
+            source,
             TestContext.Current.CancellationToken,
             options);
     }
+
+    private static int Score(Diagnostic diagnostic) =>
+        int.Parse(diagnostic.Properties[CognitiveComplexityAnalyzer.ScoreProperty]!, CultureInfo.InvariantCulture);
 
     /// <summary>A method of flat guard clauses: each <c>if</c> adds exactly one, so <paramref name="count"/> is its score.</summary>
     private static string Guards(int count)
