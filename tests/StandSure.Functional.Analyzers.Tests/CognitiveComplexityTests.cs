@@ -91,6 +91,11 @@ public sealed class CognitiveComplexityTests
             // The local function nests its body (if +2) and calls itself (+1).
             3, "public int Count(int n) { return Go(n); static int Go(int k) { if (k <= 0) { return 0; } return 1 + Go(k - 1); } }"
         },
+        { 4, "public void E(bool a, bool b) { if (a) { } else { if (b) { } } }" },
+        { 2, "public void F(bool a, bool b) { try { } catch (Exception) when (a && b) { } }" },
+        { 4, "public void G(int x, bool a) { switch (x) { case 1: goto case 2; case 2: if (a) { } break; } }" },
+        { 3, "public void H((int, int)[] xs) { foreach (var (a, b) in xs) { if (a > b) { } } }" },
+        { 2, "public int M(int k) => k <= 0 ? 0 : this.M(k - 1);" },
     };
 
     [Theory]

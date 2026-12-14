@@ -1,5 +1,6 @@
 namespace StandSure.Functional.Analyzers;
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -201,7 +202,7 @@ internal sealed class CognitiveComplexityWalker : CSharpSyntaxWalker
     {
         var name = InvokedName(node.Expression);
 
-        if (name is null || !this.functions.Exists(function => function.Name == name))
+        if (name is null || !this.IsEnclosingName(name))
         {
             return false;
         }
@@ -209,7 +210,33 @@ internal sealed class CognitiveComplexityWalker : CSharpSyntaxWalker
         var bound = this.model.GetSymbolInfo(node, this.cancellationToken).Symbol;
         var target = ((bound as IMethodSymbol)?.ReducedFrom ?? bound)?.OriginalDefinition;
 
-        return target is not null && this.functions.Exists(function => SymbolEqualityComparer.Default.Equals(function, target));
+        return target is not null && this.IsEnclosingFunction(target);
+    }
+
+    private bool IsEnclosingName(string name)
+    {
+        for (var i = 0; i < this.functions.Count; i++)
+        {
+            if (string.Equals(this.functions[i].Name, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsEnclosingFunction(ISymbol target)
+    {
+        for (var i = 0; i < this.functions.Count; i++)
+        {
+            if (SymbolEqualityComparer.Default.Equals(this.functions[i], target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void VisitElse(ElseClauseSyntax? clause)
