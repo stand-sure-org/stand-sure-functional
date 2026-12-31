@@ -1,65 +1,46 @@
 # StandSure.Functional
 
-`Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 on .NET 10 and .NET 11. No runtime dependencies beyond the BCL. On .NET 10, union `switch` syntax needs the .NET 11 SDK and `<LangVersion>15</LangVersion>`; the methods work without them.
+**Make expected failures values the compiler checks, for people and for coding agents.**
+
+A user isn't found. An email is malformed. A dependency is down. None of these is exceptional, yet in most C# code each
+one is a `throw` that nothing in the signature warns you about. StandSure.Functional turns them into values you return,
+chain and match, so the compiler shows you every place a failure can go.
+
+- **Checked by the compiler.** `Result<T>` and `Option<T>` are C# 15 unions, so the compiler warns about a `switch` that
+  forgets the failure.
+- **Light.** No runtime dependencies beyond the BCL. Creating or matching a `Result<T>` or an `Option<T>` allocates nothing.
+- **Observable from the start.** Every failure is counted, and marked on the current trace, when it is created. You write
+  no logging code for it: see [Observability](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/observability.md).
+- **Easy for coding agents.** The API uses the names language models already reach for, analyzers correct the common
+  wrong guesses in the build output, and the package ships its own agent skill.
+
+`Result<T>`, `Option<T>`, `Error`, `Unit` and `Try` for C# 15 on .NET 10 and .NET 11. MIT licensed. See the
+[project page](https://standsure.io/stand-sure-functional.html) for the short tour.
 
 **Coding agents:** the package ships an agent skill, `skills/stand-sure-functional/SKILL.md`, with the whole API and its
 traps on one page. Read it before writing code against the library: `dotnet-inspect package StandSure.Functional -S Skills --print`.
 
-## Why
+## Get started in three steps
 
-Expected failures (not found, invalid input, a dependency that is down) are ordinary outcomes, not exceptions.
-This library makes them values you return, chain and match, so the compiler shows you every place a failure can go.
+### 1. Install
 
-- `Result<T>` and `Option<T>` are non-boxing C# 15 unions (`readonly struct`), so `switch` on them is exhaustive without a discard.
-  An `Option<T>` of a reference type also needs a `null =>` arm under nullable warnings (CS8655), because its value case is `T?`.
-  The arm is never taken, since a null value is None. A `Result<T>` needs one only when `T` itself is nullable
-  (`Result<string?>`). `Match` needs no such arm.
-- On .NET 10 the library carries its own internal `[Union]` and `IUnion`, so `x is IUnion` and an `IUnion` constraint work only on .NET 11.
-- Failure comes first in every two-branch call: `Match(onFailure, onSuccess)`, `Match(onNone, onSome)`.
-- No library method throws for an expected failure: bad arguments and null delegates become failures. There is no throwing
-  `.Value` accessor, and `default(Result<T>)` is a failure, not a crash. Two documented exceptions: JSON (de)serialization of
-  malformed input throws `JsonException` (the System.Text.Json contract), and `AddFunctional` validates its argument
-  (it throws for `null`, or for options that are already in use).
-- `Error` carries a kind, a dotted code, a message, metadata, an inner error chain and child errors. It serializes to plain JSON.
-- Failures are recorded once, at creation, through `ActivitySource` and `Meter` named `StandSure.Functional`:
-  event `functional.failure` and counter `functional.failures` (tags `error.kind`, `error.code`) for a root failure;
-  event `functional.failure.wrapped` for `Wrap`, and `functional.failure.grouped` (tag `error.errors.count`) for a parent
-  that holds child errors (`Error.Validation(code, message, errors)`, `Combine`, `Traverse`). Wraps and groups are not
-  counted again, so `Combine` of N failures counts N. Prefer the factory overloads `Ensure(predicate, v => error)`,
-  `EnsureAsync(..., v => error)` and `ToResult(() => error)`: an `Error` passed directly is built, and recorded, even
-  when the check passes.
-  Messages and metadata are emitted only when the `AppContext` switch `StandSure.Functional.EmitErrorDetails` is on.
-- `error.code` is a metric tag, so keep codes constant (`user.not_found`, not `$"user.{id}.not_found"`): every distinct
-  code becomes its own counter series. Put ids and values in `Metadata`, which is emitted only with `EmitErrorDetails` on.
-- Every method that runs your delegate (`Map`, `Bind`, `Match`, `Ensure`, `Tap`, `Traverse`, `Try.Run`, the `*Async`
-  forms, and the `Option` equivalents) starts a span on the `StandSure.Functional` source, named after the method. The
-  spans carry no status and no tags. Subscribe with `AddSource("StandSure.Functional")`; with no subscriber they cost
-  one listener check. Failure events raised inside your delegate attach to that span.
-- The API names come from measuring what language models write unprompted (see `harness/results/baseline-report.md`).
-
-## Install
+The package is on this organization's GitHub Packages feed, not on nuget.org. GitHub asks for a sign-in even for public
+packages, so you need a [personal access token (classic)](https://github.com/settings/tokens) with the `read:packages` scope:
 
 ```bash
+dotnet nuget add source https://nuget.pkg.github.com/stand-sure-org/index.json \
+  --name stand-sure-org --username YOUR_GITHUB_USER --password YOUR_TOKEN
 dotnet add package StandSure.Functional
 ```
 
+On Linux and macOS, `dotnet nuget` can't encrypt the token: add `--store-password-in-clear-text`, or keep the token in
+an environment variable that your `nuget.config` reads.
+
 The package adds `global using StandSure.Functional;` to your project, so you don't need a using directive.
 To opt out, add `<Using Remove="StandSure.Functional" />` to an `ItemGroup` in your project file.
+On .NET 10, union `switch` syntax needs the .NET 11 SDK and `<LangVersion>15</LangVersion>`; the methods work without them.
 
-### Verify the package
-
-Every package that CI publishes carries signed build provenance (Sigstore, through GitHub artifact
-attestations). It names the repository, workflow and commit that built it. The signing runs inside
-the shared Oui-DELIVER build workflow, so name that workflow as the signer. To check a downloaded package:
-
-```bash
-gh attestation verify StandSure.Functional.<version>.nupkg -R stand-sure-org/stand-sure-functional \
-  --signer-workflow stand-sure-org/Oui-DELIVER/.github/workflows/build-publish.yml
-```
-
-Packages published before this was turned on have no attestation.
-
-## Quickstart
+### 2. Return a failure, then match it
 
 ```csharp
 public sealed record User(int Id, string Email);
@@ -84,7 +65,34 @@ string message = Users.Register(1, "ada@example.com").Match(
 
 Always name the `Match` arguments: failure comes first, and most other libraries put success first.
 
-### Wrapping methods at compile time
+### 3. Watch the failures, and tell your agent
+
+Subscribe OpenTelemetry to the source and the meter, both named `StandSure.Functional`
+([how, and what you get](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/observability.md)). Then
+[add the snippet for coding agents](#using-it-from-coding-agents) to your repository, so they use the library instead of
+writing their own result type.
+
+## How it behaves
+
+- `Result<T>` and `Option<T>` are non-boxing C# 15 unions (`readonly struct`), so `switch` on them is exhaustive without a discard.
+  An `Option<T>` of a reference type also needs a `null =>` arm under nullable warnings (CS8655), because its value case is `T?`.
+  The arm is never taken, since a null value is None. A `Result<T>` needs one only when `T` itself is nullable
+  (`Result<string?>`). `Match` needs no such arm.
+- On .NET 10 the library carries its own internal `[Union]` and `IUnion`, so `x is IUnion` and an `IUnion` constraint work only on .NET 11.
+- Failure comes first in every two-branch call: `Match(onFailure, onSuccess)`, `Match(onNone, onSome)`.
+- No library method throws for an expected failure: bad arguments and null delegates become failures. There is no throwing
+  `.Value` accessor, and `default(Result<T>)` is a failure, not a crash. Two documented exceptions: JSON (de)serialization of
+  malformed input throws `JsonException` (the System.Text.Json contract), and `AddFunctional` validates its argument
+  (it throws for `null`, or for options that are already in use).
+- `Error` carries a kind, a dotted code, a message, metadata, an inner error chain and child errors. It serializes to plain JSON.
+- Building an `Error` records a failure, so prefer the factory overloads `Ensure(predicate, v => error)`,
+  `EnsureAsync(..., v => error)` and `ToResult(() => error)`: an `Error` passed directly is built, and recorded, even
+  when the check passes.
+- Keep codes constant (`user.not_found`, not `$"user.{id}.not_found"`), because each distinct code is its own metric series.
+  Put ids and values in `Metadata`.
+- The API names come from measuring what language models write unprompted (see `harness/results/baseline-report.md`).
+
+## Wrapping methods at compile time
 
 `[WrapWith(typeof(W))]` on a `partial` method makes the package's generator write its body: a call to your wrapper
 around the real body, `<Name>Core`. Every caller goes through it, with no reflection, proxy or closure:
@@ -120,6 +128,8 @@ Misuse is a build error that says what to fix ([`SSF3001`](https://github.com/st
 
 ## Documentation
 
+- [`docs/observability.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/observability.md): every metric,
+  event and span the library emits, how to turn them on, and queries to start from.
 - [`docs/llm-api-summary.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/docs/llm-api-summary.md): the whole API on one page, with an example per common task and
   the known traps. It is also the page given to language models in the with-library harness condition.
 - XML documentation ships with the package; every public member is documented. See [API Docs in GitHub](https://github.com/stand-sure-org/stand-sure-functional/tree/main/src/StandSure.Functional/docs/index.md)
@@ -156,6 +166,19 @@ In a small test, that took agents from 0 of 4 to 4 of 4 using the library
 The same page also ships as an agent skill, `skills/stand-sure-functional/SKILL.md` in the package, for agents that
 discover skills in referenced packages. Without a pointer, local models that inspected the package did not find it
 ([`harness/results/with-skill-2026-12-06.md`](https://github.com/stand-sure-org/stand-sure-functional/blob/main/harness/results/with-skill-2026-12-06.md)).
+
+## Verify the package
+
+Every package that CI publishes carries signed build provenance (Sigstore, through GitHub artifact
+attestations). It names the repository, workflow and commit that built it. The signing runs inside
+the shared Oui-DELIVER build workflow, so name that workflow as the signer. To check a downloaded package:
+
+```bash
+gh attestation verify StandSure.Functional.<version>.nupkg -R stand-sure-org/stand-sure-functional \
+  --signer-workflow stand-sure-org/Oui-DELIVER/.github/workflows/build-publish.yml
+```
+
+Packages published before this was turned on have no attestation.
 
 ## Building
 
