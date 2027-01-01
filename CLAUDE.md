@@ -23,6 +23,7 @@ tests/StandSure.Functional.ApprovalTests/  public API snapshot
 benchmarks/StandSure.Functional.Benchmarks/
 harness/ModelHarness/  harness/tasks/ (NN-slug: task.md, Fixture.cs, Probe.cs)  harness/prompts/  harness/results/
 docs/llm-api-summary.md                    one page, the with-library prompt
+docs/observability.md                      every metric, event and span; update it with FunctionalDiagnostics (org template: stand-sure-org/.github docs/observability.md)
 src/StandSure.Functional/skills/           SKILL.frontmatter.md; packed with the summary as skills/stand-sure-functional/SKILL.md
 .specify/features/functional-core/  .specify/features/agent-analyzer/  .specify/features/reform-suggestions/  .specify/features/wrapping-generator/  .specify/features/cognitive-complexity/
 ```
